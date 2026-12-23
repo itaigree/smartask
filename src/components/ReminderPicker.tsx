@@ -103,7 +103,9 @@ export default function ReminderPicker({
         <div className="reminder-current">
           <p>
             <span aria-hidden="true">🔔</span> Set for{' '}
-            <strong>{reminderLabel(task.reminder, now)}</strong>
+            <strong>
+              <bdi>{reminderLabel(task.reminder, now)}</bdi>
+            </strong>
             {current <= now.getTime() ? ' — waiting for you' : ''}
           </p>
           <button type="button" className="icon-button" onClick={() => onPick(null)}>
@@ -121,7 +123,9 @@ export default function ReminderPicker({
             onClick={() => pick(preset.at)}
           >
             <span>{preset.label}</span>
-            <span className="option-time">{reminderLabel(preset.at.toISOString(), now)}</span>
+            <span className="option-time">
+              <bdi>{reminderLabel(preset.at.toISOString(), now)}</bdi>
+            </span>
           </button>
         ))}
       </div>

@@ -305,6 +305,78 @@ test('a Hebrew date followed by a time or a noun is still a date; quantities are
   }
 });
 
+test('a date before "יום", "in" or "חבילה" is a date, unless the number is an amount', () => {
+  for (const [input, due, title] of [
+    ['15.1 יום הולדת לדנה', '2027-01-15', 'יום הולדת לדנה'],
+    ['5/12 יום הולדת לאמא', '2026-12-05', 'יום הולדת לאמא'],
+    ['3/11 יום הורים בגן', '2027-11-03', 'יום הורים בגן'],
+    ['1/2 יום הולדת לאבא', '2027-02-01', 'יום הולדת לאבא'],
+    ['5/12 חבילה מאמזון', '2026-12-05', 'חבילה מאמזון'],
+    ['dinner on 5/11 in haifa', '2026-11-05', 'dinner in haifa'],
+    ['dinner on 1/2 in haifa', '2027-02-01', 'dinner in haifa'],
+    ['fly to paris dec 25 2027 in the morning', '2027-12-25', 'fly to paris in the morning'],
+    ['flight 3 march 2028 in the morning', '2028-03-03', 'flight in the morning'],
+  ]) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.due, due, input);
+    assert.equal(d.title, title, input);
+  }
+  for (const input of [
+    '1/2 יום חופש', 'לעבוד 1.5 יום', 'ב-1.5 יום', '1/2 חבילה חמאה', 'buy 1/2 in pipe',
+    '3/8 in bolt', '13.3 in laptop', '3/4 day trip',
+  ]) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.due, null, input);
+    assert.equal(d.title, input, input);
+  }
+});
+
+test('"two weeks from friday" counts from that day', () => {
+  for (const [input, days, title] of [
+    ['pay the deposit two weeks from today', 14, 'pay the deposit'],
+    ['pay rent a week from tomorrow', 8, 'pay rent'],
+    ['submit report a week from friday', 9, 'submit report'],
+    ['party two weeks from next friday', 23, 'party'],
+    ['call mom in 2 weeks from now', 14, 'call mom'],
+    ['in 3 days from friday call dan', 5, 'call dan'],
+    ['call dan the day after friday', 3, 'call dan'],
+    ['call dan day after tomorrow', 2, 'call dan'],
+    ['call dan in 3 days after the meeting', 3, 'call dan after the meeting'],
+  ] as const) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.due, iso(days), input);
+    assert.equal(d.title, title, input);
+  }
+  assert.equal(parseTask('renew it 2 months from today', NOW).due, '2027-01-04');
+  assert.equal(parseTask('pay a week after dec 25', NOW).due, '2027-01-01');
+  // Without a count it can read: no date, rather than that friday itself.
+  for (const input of [
+    'call a few weeks from friday', 'call a few weeks from next friday', 'call 2-3 weeks from today',
+    'call 1.5 weeks from tomorrow',
+  ]) {
+    assert.equal(parseTask(input, NOW).due, null, input);
+    assert.equal(parseTask(input, NOW).title, input, input);
+  }
+  assert.equal(parseTask('do it now', NOW).due, null);
+});
+
+test('a weekday with "next week" is that day of the week starting next Sunday', () => {
+  for (const [input, due, title] of [
+    ['call dan friday next week', '2026-11-13', 'call dan'],
+    ['call dan next week friday', '2026-11-13', 'call dan'],
+    ['meet dana next week on monday', '2026-11-09', 'meet dana'],
+    ['meet dana on sunday next week', '2026-11-08', 'meet dana'],
+  ]) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.due, due, input);
+    assert.equal(d.title, title, input);
+  }
+  const saturday = new Date(2026, 10, 7, 9);
+  const sunday = new Date(2026, 10, 8, 9);
+  assert.equal(parseTask('hike friday next week', saturday).due, '2026-11-13');
+  assert.equal(parseTask('hike friday next week', sunday).due, '2026-11-20');
+});
+
 test('slash dates after "at", a colon or a link are found', () => {
   assert.equal(parseTask('party at 25/12', NOW).due, '2026-12-25');
   assert.equal(parseTask('deadline:25/12', NOW).due, '2026-12-25');

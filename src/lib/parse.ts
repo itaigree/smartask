@@ -162,25 +162,56 @@ const WEEKDAY_NAMES = WEEKDAYS.join('|');
 /** Words after a number that make it a quantity, not a date: "1.5 ליטר", "1/2 kg". */
 const UNITS = [
   'kg', 'g', 'gr', 'gram', 'grams', 'mg', 'l', 'lt', 'liter', 'liters', 'litre', 'litres',
-  'ml', 'km', 'm', 'cm', 'mm', 'inch', 'inches', 'in', 'ft', 'feet', 'foot', 'lb', 'lbs',
+  'ml', 'km', 'm', 'cm', 'mm', 'inch', 'inches', 'ft', 'feet', 'foot', 'lb', 'lbs',
   'oz', 'kilo', 'kilos', 'cup', 'cups', 'tbsp', 'tsp', 'teaspoon', 'teaspoons',
   'tablespoon', 'tablespoons', 'spoon', 'spoons', 'dozen', 'pcs', 'pieces', 'packs',
-  'hrs', 'hours', 'min', 'mins', 'minute', 'minutes', 'sec', 'day', 'days', 'week', 'weeks',
-  'month', 'months', 'year', 'years', 'percent', 'pct', 'x', 'nis', 'ils', 'usd', 'eur',
+  'hrs', 'hours', 'min', 'mins', 'minute', 'minutes', 'sec', 'days', 'weeks', 'months', 'years',
+  'percent', 'pct', 'x', 'nis', 'ils', 'usd', 'eur',
   'euro', 'euros', 'dollar', 'dollars', 'shekel', 'shekels', 'bucks',
   'ליטר', 'ליטרים', 'קילו', 'קילוגרם', 'ק"ג', 'קג', 'גרם', 'גר', 'מ"ל', 'מל', 'ק"מ', 'קמ',
-  'מטר', 'מטרים', 'ס"מ', 'סמ', 'מ"מ', 'אינץ\'', 'שעות', 'דקה', 'דקות', 'ימים', 'יום',
+  'מטר', 'מטרים', 'ס"מ', 'סמ', 'מ"מ', 'אינץ\'', 'שעות', 'דקות', 'ימים',
   'שבועות', 'חודשים', 'שנים', 'ש"ח', 'שח', 'שקל', 'שקלים', 'דולר', 'דולרים', 'יורו',
   'אחוז', 'אחוזים', 'יחידות', 'כוס', 'כוסות', 'כף', 'כפות', 'כפית', 'כפיות', 'מנות',
-  'קופסאות', 'בקבוק', 'בקבוקים', 'חבילה', 'חבילות',
+  'קופסאות', 'בקבוק', 'בקבוקים', 'חבילות',
 ];
 const UNIT_AFTER = new RegExp(`^\\s*(?:[%₪$€£]|(?:${UNITS.join('|')})${WE})`, 'u');
+
+/**
+ * Units that are everyday words too: "1/2 יום חופש" is half a day, but "15.1 יום
+ * הולדת" and "dinner on 5/11 in haifa" are dates. They only count as a unit
+ * after a number that people use for amounts (see `isAmount`).
+ */
+const WORD_UNIT_AFTER = new RegExp(`^\\s*(in|day|week|month|year|יום|דקה|חבילה)${WE}`, 'u');
+/** "יום" as part of a day's name, never half of one. */
+const NAMED_DAY_AFTER = new RegExp(
+  `^\\s*יום\\s+(?:הולדת|ההולדת|הורים|ההורים|נישואין|נישואים|האישה|המשפחה|הזיכרון|העצמאות|ראשון|שני|שלישי|רביעי|חמישי|שישי)${WE}`,
+  'u',
+);
+const ENGLISH_DATE_LEAD_IN = /(?:^|\s)(?:on|by|due|before|until|till)\s+$/u;
 
 /** A clock time or a price, not a date: "at 9.05", "בשעה 9.30", "₪5.10". */
 const TIME_OR_MONEY_BEFORE = /(?:(?:^|\s)(?:at|@|בשעה|שעה)\s*|[₪$€£]\s*)$/u;
 
 /** English words that can sit right before a date: "pay rent by 25.12". */
 const DATE_WORDS_BEFORE = new Set(['on', 'by', 'due', 'before', 'until', 'till', 'til', 'for']);
+
+/** Is the number before an everyday word an amount: "1/2 day", "1.5 יום", "15.6 in laptop"? */
+function isAmount(
+  text: string,
+  start: number,
+  end: number,
+  separator: string,
+  day: number,
+  month: number,
+): boolean {
+  const after = text.slice(end);
+  const word = WORD_UNIT_AFTER.exec(after)?.[1];
+  if (!word || NAMED_DAY_AFTER.test(after)) return false;
+  if (ENGLISH_DATE_LEAD_IN.test(text.slice(0, start))) return false;
+  // Inches come in any decimal and in eighths: "13.3 in laptop", "3/8 in bolt".
+  if (separator === '.') return month === 5 || word === 'in';
+  return day < month && (month <= 4 || (month === 8 && word === 'in'));
+}
 
 /**
  * Is a day/month with no year really meant as a date?
@@ -204,6 +235,7 @@ function plausibleDayMonth(
   // but "15/11 חבילה" (a day after a month cannot be a fraction) is still a date.
   const quantityLike = separator === '.' || day < month;
   if (quantityLike && UNIT_AFTER.test(text.slice(end))) return false;
+  if (isAmount(text, start, end, separator, day, month)) return false;
   // "by", "עד", "ב-" right before it: otherwise, this is a date.
   if (DATE_LEAD_IN.test(before)) return true;
   if (separator === '.') {
@@ -217,6 +249,23 @@ function plausibleDayMonth(
   }
   return true;
 }
+
+const COUNTS: Record<string, number> = {
+  a: 1, one: 1, the: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8,
+  nine: 9, ten: 10,
+};
+/** "two weeks from", "3 days after", right before a day: counted from that day. */
+const OFFSET_BEFORE = new RegExp(
+  `(?<![\\p{L}\\p{N}_'’/.,:–-])(?:in\\s+)?(\\d{1,3}|${Object.keys(COUNTS).join('|')})\\s+(day|week|month)s?\\s+(?:from|after)\\s+$`,
+  'u',
+);
+/** The same without a count this can read: "a few weeks from friday". */
+const VAGUE_OFFSET_BEFORE = new RegExp(
+  `${WS}(?:day|week|month|year)s?\\s+(?:from|after)\\s+(?:(?:this|next|the|on)\\s+)*$`,
+  'u',
+);
+/** "in 3 days from friday" counts from friday, not from today. */
+const NOT_FROM_WEEKDAY = `(?!\\s+(?:from|after)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_NAMES})${WE})`;
 
 type Builder = (m: RegExpExecArray, text: string) => Date | null;
 
@@ -256,6 +305,9 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
     [re(`${WS}day after tomorrow${WE}`), () => addDays(now, 2)],
     [re(`${WS}(?:today|tonight|this evening)${WE}`), () => addDays(now, 0)],
     [re(`${WS}(?:tomorrow|tmrw?|tmw)${WE}`), () => addDays(now, 1)],
+    // "two weeks from now". On its own, "now" is not a date.
+    [re(`${WS}now${WE}`), (m, text) =>
+      OFFSET_BEFORE.test(text.slice(0, m.index)) ? addDays(now, 0) : null],
 
     // Day/month with no year: 25/12, 25.12, ב-10/11. More specific than a
     // weekday, so "dentist monday 16/11" is the 16th; refused when it looks
@@ -267,15 +319,21 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       return nextDayMonth(now, month - 1, day);
     }],
 
+    // "friday next week", "next week on monday": that day of the week that
+    // starts next Sunday, not seven days from now.
+    [re(`${WS}(?:(?:on|by|due)\\s+)?(${WEEKDAY_NAMES})\\s+(?:of\\s+)?next week${WE}`), (m) =>
+      addDays(now, 7 - now.getDay() + WEEKDAY_ALIASES[m[1]])],
+    [re(`${WS}next week,?\\s+(?:on\\s+)?(${WEEKDAY_NAMES})${WE}`), (m) =>
+      addDays(now, 7 - now.getDay() + WEEKDAY_ALIASES[m[1]])],
     [re(`${WS}next week${WE}`), () => addDays(now, 7)],
     [re(`${WS}next month${WE}`), () => addMonths(startOfDay(now), 1)],
-    [re(`${WS}in (\\d{1,3}) (days?|weeks?|months?)${WE}`), (m) => {
+    [re(`${WS}in (\\d{1,3}) (days?|weeks?|months?)${WE}${NOT_FROM_WEEKDAY}`), (m) => {
       const n = Number(m[1]);
       if (m[2].startsWith('day')) return addDays(now, n);
       if (m[2].startsWith('week')) return addDays(now, n * 7);
       return addMonths(startOfDay(now), n);
     }],
-    [re(`${WS}in a (day|week|month)${WE}`), (m) => {
+    [re(`${WS}in a (day|week|month)${WE}${NOT_FROM_WEEKDAY}`), (m) => {
       if (m[1] === 'day') return addDays(now, 1);
       if (m[1] === 'week') return addDays(now, 7);
       return addMonths(startOfDay(now), 1);
@@ -327,15 +385,20 @@ interface DateMatch {
 function matchDate(text: string, now: Date): DateMatch | null {
   for (const [re, build] of dateMatchers(now)) {
     for (const m of text.matchAll(re)) {
-      const date = build(m as RegExpExecArray, text);
+      let date = build(m as RegExpExecArray, text);
       if (!date || Number.isNaN(date.getTime())) continue;
-      const index = m.index ?? 0;
-      const leadIn = LEAD_IN.exec(text.slice(0, index));
-      return {
-        due: toISODate(date),
-        start: leadIn ? leadIn.index : index,
-        end: index + m[0].length,
-      };
+      let start = m.index ?? 0;
+      const end = start + m[0].length;
+      const offset = OFFSET_BEFORE.exec(text.slice(0, start));
+      if (offset) {
+        const n = COUNTS[offset[1]] ?? Number(offset[1]);
+        date = offset[2] === 'month' ? addMonths(date, n) : addDays(date, offset[2] === 'week' ? n * 7 : n);
+        start = offset.index;
+      } else if (VAGUE_OFFSET_BEFORE.test(text.slice(0, start))) {
+        continue; // some time after that day: better no date than that one
+      }
+      const leadIn = LEAD_IN.exec(text.slice(0, start));
+      return { due: toISODate(date), start: leadIn ? leadIn.index : start, end };
     }
   }
   return null;

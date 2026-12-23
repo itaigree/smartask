@@ -592,6 +592,11 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
 
 .inbox-bar .icon-button { white-space: nowrap; }
 
+/* A title that is one long link must wrap, not widen the page. */
+.capture-note > span,
+.inbox-bar > span,
+.banner > span { min-width: 0; overflow-wrap: anywhere; }
+
 .link-button {
   background: none;
   border: none;
@@ -837,6 +842,8 @@ button.chip.editable:hover { border-color: currentColor; }
   border-radius: 10px;
   padding: 8px 10px 8px 12px;
 }
+/* Just answered: it stays a moment so nothing slides under the finger. */
+.reminder-due.answered { opacity: 0.45; }
 .reminder-due-text { min-width: 0; overflow-wrap: anywhere; }
 .reminder-due-when {
   display: block;
