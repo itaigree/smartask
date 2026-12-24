@@ -535,6 +535,14 @@ export class GeminiError extends Error {
   }
 }
 
+/** Gemini answered, but not with a category: a problem with this task, not with the key or the quota. */
+export class UnusableReplyError extends GeminiError {
+  constructor() {
+    super('Gemini replied with no usable category.');
+    this.name = 'UnusableReplyError';
+  }
+}
+
 /**
  * How long one Gemini request may take, reply included. A connection that dies
  * silently would otherwise leave capture on "Saving…" for ever; past this, the
@@ -706,7 +714,7 @@ export async function classifyWithGemini(
   }
 
   const signal = parseGeminiReply(extractText(body), categories, { allowNew });
-  if (!signal) throw new GeminiError('Gemini replied with no usable category.');
+  if (!signal) throw new UnusableReplyError();
   const extracted = sanitizeExtraction(signal.extracted, input.title, input.now ?? new Date());
 
   // A tag that names a category wins outright, as with the keyword rules —

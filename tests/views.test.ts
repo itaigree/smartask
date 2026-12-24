@@ -168,3 +168,10 @@ test('R1-2: a due date with a time counts by its local day', () => {
   assert.deepEqual(upcoming.groups.map((g) => g.key), [iso(3)]);
   assert.ok(!upcoming.groups.some((g) => /invalid/i.test(g.label)));
 });
+
+test('one category spelled in two letter cases is one group', () => {
+  const view = buildView('categories', [
+    task({ category: 'Research' }), task({ category: 'research' }), task({ category: 'work' }), task({ category: 'Work' }),
+  ], NOW);
+  assert.deepEqual(view.groups.map((g) => [g.label, g.tasks.length]), [['Work', 2], ['Research', 2]]);
+});

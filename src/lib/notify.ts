@@ -30,10 +30,11 @@ async function worker(): Promise<ServiceWorkerRegistration | null> {
   try {
     if (!('serviceWorker' in navigator)) return null;
     const scope = `${BASE_PATH}/`;
-    return (
-      (await navigator.serviceWorker.getRegistration(scope)) ??
-      (await navigator.serviceWorker.register(`${BASE_PATH}/sw.js`, { scope }))
-    );
+    // The one that covers this page may belong to another app at the root of the
+    // same site, and a tap on its notification would open that one.
+    const found = await navigator.serviceWorker.getRegistration(scope);
+    if (found && new URL(found.scope).pathname === scope) return found;
+    return await navigator.serviceWorker.register(`${BASE_PATH}/sw.js`, { scope });
   } catch {
     return null;
   }

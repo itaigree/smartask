@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sortInbox, inboxTasks } from '../src/lib/recategorize.ts';
+import { GeminiError, UnusableReplyError } from '../src/lib/categorize/gemini.ts';
 import type { CategorySignal } from '../src/lib/categorize/index.ts';
 import type { Category, Task } from '../src/lib/types.ts';
 
@@ -177,4 +178,35 @@ test('R1-26/R3-4: an aborted run stops before the next request or write', async 
   assert.deepEqual(asked, ['a']);
   assert.deepEqual(saved, [], 'not even the answer already in hand is written');
   assert.equal(outcome.cancelled, true);
+});
+
+test('a task Gemini gives no usable category for stays in Inbox and the sort goes on', async () => {
+  const list = ['a', 'b', 'c'].map((title) => task({ title }));
+  const saved: string[] = [];
+  const outcome = await sortInbox(
+    list,
+    async (input) => {
+      if (input.title === 'a') throw new UnusableReplyError();
+      return answer('Work');
+    },
+    async (t, category) => { saved.push(t.title); return { ...t, category }; },
+    { sleep: noSleep },
+  );
+  assert.deepEqual(saved, ['b', 'c']);
+  assert.deepEqual([outcome.done, outcome.changed, outcome.stoppedReason], [3, 2, undefined]);
+});
+
+test('a refused key still stops the sort, and so does a model that never answers usably', async () => {
+  const run = async (error: () => Error) => {
+    let asked = 0;
+    const outcome = await sortInbox(
+      Array.from({ length: 12 }, () => task()),
+      async () => { asked += 1; throw error(); },
+      async (t) => t,
+      { sleep: noSleep },
+    );
+    return [asked, outcome.stoppedReason];
+  };
+  assert.deepEqual(await run(() => new GeminiError('API key not valid.')), [1, 'API key not valid.']);
+  assert.deepEqual(await run(() => new UnusableReplyError()), [5, 'Gemini replied with no usable category.']);
 });

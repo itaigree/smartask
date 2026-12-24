@@ -145,9 +145,13 @@ function fullYear(raw: string): number {
  * a link or "today's" count as a date. These edges are stricter.
  * ------------------------------------------------------------------ */
 
-/** Start and end of a word: not inside a longer word, a path, or a possessive. */
-const WS = "(?<![\\p{L}\\p{N}_'’/])";
-const WE = "(?![\\p{L}\\p{N}_/]|['’]\\p{L})";
+/**
+ * Start and end of a word: not inside a longer word, a path, or a possessive,
+ * nor half of a hyphenated English one ("urgent-care", "friday-night"). A
+ * Hebrew prefix may still touch it with a hyphen: "ב-friday".
+ */
+const WS = "(?<![\\p{L}\\p{N}_'’/])(?<!\\p{Script=Latin}-)";
+const WE = "(?![\\p{L}\\p{N}_/]|['’]\\p{L}|-\\p{Script=Latin})";
 /**
  * Start and end of a number. A Hebrew prefix letter or a hyphen may touch the
  * start (ב10.11, ב-10/11); a Latin letter, another digit or a decimal point
@@ -192,11 +196,29 @@ const ENGLISH_DATE_LEAD_IN = /(?:^|\s)(?:on|due|before|until|till)\s+$/u;
 /** Something measured in inches: "test the site on 13.3 in laptop". */
 const SCREEN_AFTER = /^\s*in\s+(?:laptop|screen|monitor|tablet|display|tv|phone|macbook|ipad)s?(?![\p{L}\p{N}])/u;
 
-/** A clock time or a price, not a date: "at 9.05", "בשעה 9.30", "₪5.10". */
-const TIME_OR_MONEY_BEFORE = /(?:(?:^|\s)(?:at|@|בשעה|שעה)\s*|[₪$€£]\s*)$/u;
+/** A sign that opens an amount: "₪5.10", "2 $5.10 pens". In "50 ₪ 25/12" it closes the one before it. */
+const MONEY_BEFORE = /(?:(?<!\p{N}\s*)[₪$€£]\s*|[₪$€£])$/u;
+/** A clock time, not a date: "at 9.05", "בשעה 9.30". */
+const TIME_BEFORE = /(?:^|\s)(?:at|@|בשעה|שעה)\s*$/u;
+
+/**
+ * The unit of "1.5-2.5 ליטר" and "1/2 - 3/4 cup" stands after the second number.
+ * In "1/3 - 500 ₪" that number is something else, with a unit of its own.
+ */
+const REST_OF_DECIMALS = /^[-–—־]\d{1,2}(?:\.\d+)?(?![\d./])/;
+const REST_OF_FRACTIONS = /^(?:\s*[-–—־]\s*\d{1,2}\/\d{1,2}|[-–—־]\d{1,2})(?![\d./])/;
 
 /** English words that can sit right before a date: "pay rent by 25.12". */
 const DATE_WORDS_BEFORE = new Set(['on', 'by', 'due', 'before', 'until', 'till', 'til', 'for']);
+
+/** What follows a fraction: "2/3 of the book". */
+const PART_OF = new RegExp(`^\\s*of${WE}`, 'u');
+/**
+ * "של" says whose it is as often as of what: "פגישה 5/11 של ועד הבית" is a
+ * date. It makes a fraction only after something that is counted.
+ */
+const PART_OF_HE = new RegExp(`^\\s*של${WE}`, 'u');
+const COUNTED_BEFORE = /(?:^|[^\p{L}])ו?ה?(?:תשלום|תשלומים|מספר|חלק|פרק|שיעור|לקרוא|לסיים|להוסיף|לשלם|להעביר|להחזיר)\s+$/u;
 
 /** Is the number before an everyday word an amount: "1/2 day", "1.5 יום", "15.6 in laptop"? */
 function isAmount(
@@ -236,22 +258,26 @@ function plausibleDayMonth(
   month: number,
 ): boolean {
   const before = text.slice(0, start);
+  const introduced = DATE_LEAD_IN.test(before);
+  const after = text.slice(end).replace(separator === '/' ? REST_OF_FRACTIONS : REST_OF_DECIMALS, '');
   if (separator === '/' && day === 24 && month === 7) return false; // "24/7 pharmacy"
+  // "read 2/3 of the book", "תשלום 3/12 של המשכנתא", but not "ב-5/12 של אמא"
+  if (separator === '/' && day <= month && !introduced
+    && (PART_OF.test(after) || (PART_OF_HE.test(after) && COUNTED_BEFORE.test(before)))) return false;
   // A unit after a quantity-like number: "1.5 ליטר", "ב-1.5 חודשים", "1/2 kg" —
   // but "15/11 חבילה" (a day after a month cannot be a fraction) is still a date.
   const quantityLike = separator === '.' || day < month;
-  if (quantityLike && UNIT_AFTER.test(text.slice(end))) return false;
+  if (quantityLike && UNIT_AFTER.test(after)) return false;
   if (isAmount(text, start, end, separator, day, month)) return false;
   // "by", "עד", "ב-" right before it: otherwise, this is a date.
-  if (DATE_LEAD_IN.test(before)) return true;
+  if (introduced) return true;
+  if (MONEY_BEFORE.test(before)) return false;
   if (separator === '.') {
-    if (TIME_OR_MONEY_BEFORE.test(before)) return false;
+    if (TIME_BEFORE.test(before)) return false;
     // "python 3.12", "pay 5.10": a dotted number right after an English word is
     // a version or an amount. Hebrew writes dates this way (פגישה 25.12), English rarely does.
     const word = /(?:^|\s)([a-z][a-z0-9'’]*)\s*$/.exec(before);
     if (word && !DATE_WORDS_BEFORE.has(word[1])) return false;
-  } else if (/[₪$€£]\s*$/.test(before)) {
-    return false;
   }
   return true;
 }
@@ -293,6 +319,8 @@ type Builder = (m: RegExpExecArray, text: string) => Date | null;
 function dateMatchers(now: Date): Array<[RegExp, Builder]> {
   const re = (source: string) => new RegExp(source, 'gu');
   return [
+    ...rangeMatchers(now),
+
     // Explicit ISO date: 2026-12-25
     [re(`${NS}(\\d{4})-(\\d{2})-(\\d{2})${NE}`), (m) =>
       makeDate(Number(m[1]), Number(m[2]) - 1, Number(m[3]))],
@@ -322,7 +350,7 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       nextDayMonth(now, MONTHS[m[2]], Number(m[1]))],
 
     // Relative words for the next two days beat a bare day/month ("at 9.05 tomorrow").
-    [re(`${WS}day after tomorrow${WE}`), () => addDays(now, 2)],
+    [re(`${WS}(?:the\\s+)?day after tomorrow${WE}`), () => addDays(now, 2)],
     [re(`${WS}(?:today|tonight|this evening)${WE}`), () => addDays(now, 0)],
     [re(`${WS}(?:tomorrow|tmrw?|tmw)${WE}`), () => addDays(now, 1)],
     // "two weeks from now". On its own "now" is not a date, nor is "from now on".
@@ -337,6 +365,8 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
     [re(`${NS}(\\d{1,2})([./])(\\d{1,2})${NE}`), (m, text) => {
       const day = Number(m[1]);
       const month = Number(m[3]);
+      // The end of what was no range of days above: "python 3.10-3.12".
+      if (JOINED_BEFORE.exec(text.slice(0, m.index))?.[1] === m[2]) return null;
       if (!plausibleDayMonth(text, m.index, m.index + m[0].length, m[2], day, month)) return null;
       return nextDayMonth(now, month - 1, day);
     }],
@@ -376,6 +406,107 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
   ];
 }
 
+/** Longer than this, "15/1-10/1" is not one stretch of days. */
+const MAX_RANGE_DAYS = 183;
+
+/**
+ * The day a range means: its first one, or its last once it has begun ("חופשה
+ * 20/12-27/12", written on the 23rd). `year` is the one written after the last
+ * day; without it, the range is the next one still to end. Null when the two
+ * days are no range.
+ */
+function rangeDue(
+  now: Date,
+  [firstDay, firstMonth]: [number, number],
+  [lastDay, lastMonth]: [number, number],
+  year: number | null,
+): Date | null {
+  const last = year === null ? nextDayMonth(now, lastMonth, lastDay) : makeDate(year, lastMonth, lastDay);
+  if (!last) return null;
+  let first = makeDate(last.getFullYear(), firstMonth, firstDay);
+  if (first && first > last) first = makeDate(last.getFullYear() - 1, firstMonth, firstDay); // 28/12-3/1
+  if (!first || first >= last || addDays(first, MAX_RANGE_DAYS) < last) return null;
+  return first < startOfDay(now) && last >= startOfDay(now) ? last : first;
+}
+
+/**
+ * Two days joined by a hyphen are one date: "10/1-15/1", "10-15/1", "20-27 dec",
+ * "dec 28 - jan 3". A day alone counts only when it touches the hyphen, so the
+ * 3 of "chapter 3 - 15/1" is no day. Tried before single dates, which would
+ * take one end and leave the other in the title.
+ */
+function rangeMatchers(now: Date): Array<[RegExp, Builder]> {
+  const re = (source: string) => new RegExp(source, 'gu');
+  const TO = '\\s*[-–—־]\\s*';
+  const DAY = '(\\d{1,2})(?:st|nd|rd|th)?';
+  const FIRST = `${NS}(?<!\\p{N}[-–—־])`;
+  const YEAR = '(?:,?\\s+(\\d{4}))?';
+  const n = Number;
+  const month = (name: string) => MONTHS[name];
+
+  /** The year after a month-name range, when it is one and not an amount. */
+  const named = (m: RegExpExecArray, text: string, first: [number, number], last: [number, number], raw?: string) => {
+    if (UNIT_AFTER.test(text.slice(m.index + m[0].length))) return null;
+    if (raw && !plausibleYear(n(raw), now)) return null;
+    return rangeDue(now, first, last, raw ? n(raw) : null);
+  };
+
+  return [
+    // 2026-12-25 - 2026-12-28
+    [re(`${FIRST}(\\d{4})-(\\d{2})-(\\d{2})\\s*[-–—]\\s*(\\d{4})-(\\d{2})-(\\d{2})${NE}`), (m) => {
+      const first = makeDate(n(m[1]), n(m[2]) - 1, n(m[3]));
+      const last = makeDate(n(m[4]), n(m[5]) - 1, n(m[6]));
+      return first && last && first < last ? first : null;
+    }],
+    // 10/1-15/1, 28/12/26 - 3/1/27
+    [re(`${FIRST}(\\d{1,2})([./])(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?${TO}(\\d{1,2})\\2(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?${NE}`), (m, text) => {
+      const [firstDay, firstMonth, lastDay, lastMonth] = [n(m[1]), n(m[3]), n(m[5]), n(m[6])];
+      // Written after the first day alone ("10/1/2028-15/1"), the year is the last day's too, or the one before it
+      const turns = lastMonth < firstMonth || (lastMonth === firstMonth && lastDay < firstDay);
+      const fromFirst = m[4] ? fullYear(m[4]) + (turns ? 1 : 0) : null;
+      const year = m[7] ? fullYear(m[7]) : fromFirst;
+      if (fromFirst !== null && fromFirst !== year) return null;
+      if (year !== null && !plausibleYear(year, now)) return null;
+      const end = m.index + m[0].length;
+      if (year === null && !(plausibleDayMonth(text, m.index, end, m[2], firstDay, firstMonth)
+        && plausibleDayMonth(text, m.index, end, m[2], lastDay, lastMonth))) return null;
+      return rangeDue(now, [firstDay, firstMonth - 1], [lastDay, lastMonth - 1], year);
+    }],
+    // 10-15/1
+    [re(`${FIRST}(\\d{1,2})[-–—־](\\d{1,2})([./])(\\d{1,2})(?:\\3(\\d{4}|\\d{2}))?${NE}`), (m, text) => {
+      const [firstDay, lastDay, lastMonth] = [n(m[1]), n(m[2]), n(m[4])];
+      const year = m[5] ? fullYear(m[5]) : null;
+      if (firstDay >= lastDay || (year !== null && !plausibleYear(year, now))) return null;
+      if (year === null && !plausibleDayMonth(text, m.index, m.index + m[0].length, m[3], lastDay, lastMonth)) return null;
+      return rangeDue(now, [firstDay, lastMonth - 1], [lastDay, lastMonth - 1], year);
+    }],
+    // dec 28 - jan 3, 28 dec - 3 jan
+    [re(`${WS}(${MONTH_NAMES})\\.?\\s+${DAY}${TO}(${MONTH_NAMES})\\.?\\s+${DAY}${YEAR}${NE}`), (m, text) =>
+      named(m, text, [n(m[2]), month(m[1])], [n(m[4]), month(m[3])], m[5])],
+    [re(`${FIRST}${DAY}\\s+(?:of\\s+)?(${MONTH_NAMES})\\.?${TO}${DAY}\\s+(?:of\\s+)?(${MONTH_NAMES})\\.?${YEAR}${WE}`), (m, text) =>
+      named(m, text, [n(m[1]), month(m[2])], [n(m[3]), month(m[4])], m[5])],
+    // dec 20-27, 20-27 dec
+    [re(`${WS}(${MONTH_NAMES})\\.?\\s+${DAY}[-–—־]${DAY}${YEAR}${NE}`), (m, text) =>
+      n(m[2]) < n(m[3]) ? named(m, text, [n(m[2]), month(m[1])], [n(m[3]), month(m[1])], m[4]) : null],
+    // (not "team sync 10-11 dec 24", where the day comes after the month and 10-11 is a time)
+    [re(`${FIRST}${DAY}[-–—־]${DAY}\\s+(?:of\\s+)?(${MONTH_NAMES})\\.?${YEAR}${WE}(?!\\s+\\d{1,2}(?:st|nd|rd|th)?(?![\\p{N}:]))`), (m, text) =>
+      n(m[1]) < n(m[2]) ? named(m, text, [n(m[1]), month(m[3])], [n(m[2]), month(m[3])], m[4]) : null],
+  ];
+}
+
+/** The day and month a match ends with, for what is joined to it: "15/1", "15/1/27". */
+const ENDS_AS_DATE = /\d([./])\d{1,2}(?:\1\d{2,4})?$/u;
+const DATE_AFTER = /^\s*[-–—־]\s*\d{1,2}([./])(\d{1,2})(?:\1\d{2,4})?(?![\p{L}\p{N}])/u;
+
+/** Is another full date joined to this one, that makes no range with it ("15/1-10/1")? Not the time in "25/12 - 10.30". */
+function joinedAfter(match: string, after: string): boolean {
+  const next = DATE_AFTER.exec(after);
+  return next !== null && next[1] === ENDS_AS_DATE.exec(match)?.[1] && Number(next[2]) >= 1 && Number(next[2]) <= 12;
+}
+
+/** A number like the one after it, joined to it: the "3.10-" of "python 3.10-3.12", not the time in "10.30 - 25/12". */
+const JOINED_BEFORE = /\p{N}([./])\p{N}+[-–—־]$/u;
+
 /** A typed year a task could mean: last year up to ten years ahead. */
 function plausibleYear(year: number, now: Date): boolean {
   return year >= now.getFullYear() - 1 && year <= now.getFullYear() + 10;
@@ -386,17 +517,30 @@ function yearFits(m: RegExpExecArray, text: string, year: number, now: Date): bo
   return plausibleYear(year, now) && !UNIT_AFTER.test(text.slice(m.index + m[0].length));
 }
 
+const HEBREW_LEAD_IN =
+  '(?:(?:עד|לפני)\\s+(?:[בל]תאריך|[בל]?יום)|עד|לפני|[בל]?תאריך|[בל]?יום)\\s*(?:[הל]\\s*[-־–—]?\\s*)?|ו?[בלמה]\\s*[-־–—]?\\s*';
+
 /**
- * Words that introduce a date and should leave with it: "by 25/12",
- * "עד 10/11", "ב-10/11", "ב10.11", "עד ה-15/11". Matched against the text
- * just before the date, so a title that merely *ends* in "on" keeps it.
+ * Words that introduce a date and should leave with it: "by 25/12", "(due
+ * 25/12)", "עד 10/11", "ב-10/11", "ב10.11", "עד ה-15/11", "עד ליום 10/11".
+ * Matched against the text just before the date, so a title that merely *ends*
+ * in "on" keeps it.
  */
-const LEAD_IN =
-  /(?<=^|\s)(?:(?:by|on|at|due|before|until|till)\s+|(?:עד|לפני|בתאריך|ביום|לתאריך|תאריך)\s*(?:[הל]\s*[-־–—]?\s*)?|ו?[בלמה]\s*[-־–—]?\s*)$/u;
+const LEAD_IN = new RegExp(`(?<=^|[\\s(])(?:(?:by|on|at|due|before|until|till)\\s+|${HEBREW_LEAD_IN})$`, 'u');
+
+/**
+ * What else introduces a date that closes the task or its clause: "a table for
+ * friday", "meeting on the 3rd of march". Not in "slides for tomorrow meeting",
+ * where the word belongs to what comes after the date.
+ */
+const LEAD_IN_AT_END = new RegExp(
+  '(?<=^|[\\s(])(?:(?:by|on|at|due|before|until|till|for)\\s+(?:the\\s+)?)$',
+  'u',
+);
+const CLAUSE_ENDS = /^\s*(?:$|[\p{P}\p{N}\uFFFF]|(?:at|with|and|or|in|to|from|if|then|please|asap|urgent|important)(?![\p{L}\p{N}]))/u;
 
 /** The same words minus "at", which introduces a time ("at 9.05") as often as a date. */
-const DATE_LEAD_IN =
-  /(?<=^|\s)(?:(?:by|on|due|before|until|till)\s+|(?:עד|לפני|בתאריך|ביום|לתאריך|תאריך)\s*(?:[הל]\s*[-־–—]?\s*)?|ו?[בלמה]\s*[-־–—]?\s*)$/u;
+const DATE_LEAD_IN = new RegExp(`(?<=^|[\\s(])(?:(?:by|on|due|before|until|till)\\s+|${HEBREW_LEAD_IN})$`, 'u');
 
 /** Is "3 days from" / "a week from" the length or the rate of something that starts on that day? */
 function startsOnTheDay(text: string, count: RegExpExecArray): boolean {
@@ -429,7 +573,11 @@ function matchDate(text: string, now: Date): DateMatch | null {
       } else if (count) {
         continue; // some time after that day: better no date than that one
       }
-      const leadIn = LEAD_IN.exec(text.slice(0, start));
+      // Half of something this can't read as one stretch of days: the day is
+      // still useful, but cutting it would leave a scrap of the rest.
+      if (joinedAfter(m[0], text.slice(end))) return { due: toISODate(date), start: end, end };
+      const lead = text.slice(0, start);
+      const leadIn = (CLAUSE_ENDS.test(text.slice(end)) && LEAD_IN_AT_END.exec(lead)) || LEAD_IN.exec(lead);
       return { due: toISODate(date), start: leadIn ? leadIn.index : start, end };
     }
   }
@@ -473,9 +621,14 @@ const PRIORITY_TOKENS: Record<string, Priority> = {
 /** Nothing but space, punctuation, symbols and emoji parts (variation selectors, ZWJ). */
 const EDGE = /^[\s\p{P}\p{S}\p{M}\p{Cf}]*$/u;
 
-function matchPriority(text: string): { priority: Priority; spans: Span[] } {
+/**
+ * `text` with the claimed parts blanked to spaces; `bangText`, the same with
+ * them still standing as something, so the mark of "call mom tomorrow!" is not
+ * one that stands alone.
+ */
+function matchPriority(text: string, bangText: string): { priority: Priority; spans: Span[] } {
   // Bang notation wins: `!` high, `!!` or more urgent.
-  const bang = /(?:^|\s)(!+)(?=\s|$)/.exec(text);
+  const bang = /(?:^|\s)(!+)(?=\s|$)/.exec(bangText);
   if (bang) {
     const at = bang.index + bang[0].indexOf('!');
     return {
@@ -484,13 +637,14 @@ function matchPriority(text: string): { priority: Priority; spans: Span[] } {
     };
   }
 
+  // The marks right after the word leave with it: "Urgent! call the bank".
   for (const [re, level] of PRIORITY_PHRASES) {
-    const m = re.exec(text);
+    const m = new RegExp(`${re.source}!*`, 'u').exec(text);
     if (m) return { priority: level, spans: [[m.index, m.index + m[0].length]] };
   }
 
   for (const [re, level] of PRIORITY_MARKERS) {
-    const global = new RegExp(re.source, 'gu');
+    const global = new RegExp(`${re.source}!*`, 'gu');
     for (const m of text.matchAll(global)) {
       const start = m.index ?? 0;
       const end = start + m[0].length;
@@ -563,9 +717,9 @@ function cutSpans(text: string, spans: Span[]): string {
 /** Tidy what is left once tokens and the date are gone. */
 function tidyTitle(raw: string): string {
   return raw
+    .replace(/[([]\s*[)\]]/g, ' ') // brackets a cut left empty: "(non-urgent)"
     .replace(/\s+/g, ' ')
-    .replace(/[([]\s*[)\]]/g, '') // brackets a cut left empty: "(non-urgent)"
-    .replace(/\s+([,;:.!?])(?=\s|$)/g, '$1') // "call bank , please", but not "to .env"
+    .replace(/\s+([,;:.!?]+)(?=\s|$)/g, '$1') // "call bank , please", but not "to .env"
     .replace(/^[\s,;:\-–—־]+/, '')
     .replace(/[\s,;:\-–—־]+$/, '')
     .replace(/^(?:and|then|also)\s+/i, '')
@@ -574,6 +728,10 @@ function tidyTitle(raw: string): string {
 
 /** Links stay in the title, but nothing inside them is read as a date or priority. */
 const LINK = /(?:https?:\/\/|www\.)\S+|(?<![\p{L}\p{N}_@])[\p{L}\p{N}_-]+(?:\.[a-z][\w-]*)+\/\S*/giu;
+
+/** A time after @, not a tag: "dentist @9:30", "@9am", "@10-12". */
+const CLOCK = '\\d{1,2}(?:[:.]\\d{2})?(?:am|pm)?';
+const NOT_A_TIME = `(?!${CLOCK}(?:-${CLOCK})?(?![\\p{L}\\p{N}_-]))`;
 
 /**
  * A #project or @tag name. Hebrew acronyms keep their quote mark even when the
@@ -614,23 +772,25 @@ export function parseTask(input: string, now: Date = new Date()): ParsedDraft {
 
   // @tag — all of them, de-duplicated, order preserved.
   const tags: string[] = [];
-  for (const m of scan.matchAll(new RegExp(`(?:^|\\s)@${TOKEN}`, 'gu'))) {
+  for (const m of scan.matchAll(new RegExp(`(?:^|\\s)@${NOT_A_TIME}${TOKEN}`, 'gu'))) {
     const at = m.index! + m[0].indexOf('@');
     const tag = head.slice(at + 1, at + 1 + m[1].length);
     if (!tags.includes(tag)) tags.push(tag);
     cut.push([at, at + m[1].length + 1]);
   }
+  let bangs = blank(scan, cut, OPAQUE);
   scan = blank(scan, cut);
 
   // The date, on text with the tokens blanked, so `#dec` or `@25/12` is never a date.
   const dateMatch = matchDate(scan, now);
-  if (dateMatch) {
+  if (dateMatch && dateMatch.start < dateMatch.end) {
     cut.push([dateMatch.start, dateMatch.end]);
+    bangs = blank(bangs, [[dateMatch.start, dateMatch.end]], OPAQUE);
     scan = blank(scan, [[dateMatch.start, dateMatch.end]]);
   }
 
   // Priority last, so "urgent" inside `@urgent` or a link is never a second cut.
-  const found = matchPriority(scan);
+  const found = matchPriority(scan, bangs);
   cut.push(...found.spans);
   let priority = found.priority;
   if (priority === 'Normal') {

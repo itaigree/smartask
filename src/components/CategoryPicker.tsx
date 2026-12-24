@@ -2,7 +2,9 @@
 
 import { useState } from 'react';
 import { isCustomCategory } from '../lib/categories.ts';
-import { MAX_CATEGORY_LENGTH, normalizeCategoryName, type Category, type Task } from '../lib/types.ts';
+import {
+  categoryKey, MAX_CATEGORY_LENGTH, normalizeCategoryName, sameCategory, type Category, type Task,
+} from '../lib/types.ts';
 import { CategoryChip } from './Chips.tsx';
 import Sheet from './Sheet.tsx';
 
@@ -20,7 +22,7 @@ export default function CategoryPicker({
   task: Task;
   /** Every category, in display order. */
   categories: Category[];
-  /** How many tasks use each category, to know which custom ones may be removed. */
+  /** How many tasks use each category (by `categoryKey`), to know which custom ones may be removed. */
   usage: Map<string, number>;
   onPick: (category: Category) => void;
   /** Forget an unused custom category. */
@@ -56,8 +58,8 @@ export default function CategoryPicker({
     >
       <div className="category-options">
         {categories.map((category) => {
-          const current = category === task.category;
-          const removable = isCustomCategory(category) && !usage.get(category) && !current;
+          const current = sameCategory(category, task.category);
+          const removable = isCustomCategory(category) && !usage.get(categoryKey(category)) && !current;
           return (
             <span key={category} className="category-option">
               <button

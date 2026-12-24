@@ -33,6 +33,17 @@ export function createBackLayers(history: HistoryLike): BackLayers {
   /** Back steps this module took itself, whose popstate must not close anything. */
   let ownBacks = 0;
 
+  // An overlay that was open when the page was reloaded left its entry behind,
+  // and nothing to close: without this, the first back would do nothing.
+  let leftover = true;
+  const dropLeftover = () => {
+    leftover = Boolean((history.state as { smartaskLayer?: unknown } | null)?.smartaskLayer);
+    if (!leftover) return;
+    ownBacks += 1;
+    history.back();
+  };
+  dropLeftover();
+
   const push = (layer: Layer) => {
     layer.pushed = true;
     // The URL stays as it is: the entry exists only to be stepped back over.
@@ -60,6 +71,7 @@ export function createBackLayers(history: HistoryLike): BackLayers {
     popped() {
       if (ownBacks > 0) {
         ownBacks -= 1;
+        if (leftover && ownBacks === 0) dropLeftover(); // one overlay may have been over another
         if (ownBacks === 0) layers.filter((l) => !l.pushed).forEach(push);
         return;
       }

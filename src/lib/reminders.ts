@@ -101,8 +101,9 @@ function atHour(day: Date, hour: number): Date {
  * gets "Tomorrow morning" once, not twice.
  */
 export function reminderPresets(now: Date, due: string | null): ReminderPreset[] {
-  const inAnHour = new Date(now.getTime() + 60 * 60_000);
-  inAnHour.setSeconds(0, 0);
+  // Rounded as an instant: setSeconds() goes through the local clock, and in the
+  // hour that repeats when summer time ends it lands on the first one, already past.
+  const inAnHour = new Date(Math.floor(now.getTime() / 60_000 + 60) * 60_000);
 
   const candidates: ReminderPreset[] = [
     { key: 'hour', label: 'In 1 hour', at: inAnHour },

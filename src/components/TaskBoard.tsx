@@ -17,7 +17,7 @@ import CategoryPicker from './CategoryPicker.tsx';
 import ReminderPicker from './ReminderPicker.tsx';
 import { createThrottle } from '../lib/throttle.ts';
 import type { TaskRepository } from '../lib/tasks.ts';
-import type { Task, TaskPatch } from '../lib/types.ts';
+import { categoryKey, type Task, type TaskPatch } from '../lib/types.ts';
 import {
   forgetOldWrites, ledgerTask, mergeRead, replaceTask, restoreTask,
   type Ledger, type RecentWrite,
@@ -369,8 +369,11 @@ export default function TaskBoard({
       if (justShifted()) return;
       // The card may hold an older copy; act on the task as it is now.
       const live = tasksRef.current?.find((t) => t.id === task.id) ?? task;
-      const next = live.status === 'Done' ? 'Todo' : 'Done';
-      const undo = settlingRef.current.has(live.id);
+      // A second tap undoes the first — unless that one's save failed and it was
+      // already put back: then this is a new tap, held like any other.
+      const held = settlingRef.current.get(live.id)?.copy;
+      const undo = held !== undefined && held.status !== live.status;
+      const next = undo ? held.status : live.status === 'Done' ? 'Todo' : 'Done';
       setSettling((current) => {
         const copy = new Map(current);
         // A second tap undoes the first: the card is back where it belongs.
@@ -381,6 +384,7 @@ export default function TaskBoard({
       holdSettling();
       const verb = next === 'Done' ? 'complete' : 'reopen';
       const patch: TaskPatch = { status: next };
+      if (undo && next === 'Done') patch.completedAt = held.completedAt;
       // Completing answered the reminder, so a task reopened later does not
       // ring about a time long gone. Undoing a tick just made keeps it.
       if (!undo && answeredByCompleting(live, new Date())) patch.reminder = null;
@@ -417,7 +421,10 @@ export default function TaskBoard({
   /** Tasks per category, so a custom one nobody uses can be offered for removal. */
   const usage = useMemo(() => {
     const counts = new Map<string, number>();
-    for (const t of tasks ?? []) counts.set(t.category, (counts.get(t.category) ?? 0) + 1);
+    for (const t of tasks ?? []) {
+      const key = categoryKey(t.category);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
     return counts;
   }, [tasks]);
 
@@ -549,6 +556,8 @@ export default function TaskBoard({
         async (task, category) => {
           const saved = await writeOp(task, { category }, 'Sort', { quiet: true });
           if (!saved) throw new Error('That task no longer exists.');
+          // The note under the box may still say it is in Inbox.
+          setLastCapture((current) => (current?.task.id === task.id ? null : current));
           return saved;
         },
         {
@@ -559,7 +568,7 @@ export default function TaskBoard({
       );
 
       if (outcome.cancelled) {
-        setSortNote('Sorting stopped because the AI settings changed.');
+        setSortNote('Sorting stopped because the AI settings or the saved tasks changed.');
         return;
       }
       const moved = `Moved ${outcome.changed} of ${outcome.total} out of Inbox.`;

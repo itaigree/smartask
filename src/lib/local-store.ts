@@ -182,7 +182,7 @@ export function createLocalRepository(
       const updated: Task = { ...tasks[index], ...patch };
       // Same rule as the Notion store: completing stamps the date, reopening clears it.
       if (patch.status !== undefined) {
-        updated.completedAt = patch.status === 'Done' ? toISODate(new Date()) : null;
+        updated.completedAt = patch.status === 'Done' ? patch.completedAt ?? toISODate(new Date()) : null;
       }
 
       tasks[index] = updated;

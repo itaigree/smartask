@@ -1,3 +1,4 @@
+import { UnusableReplyError } from './categorize/gemini.ts';
 import type { CategorySignal, RuleInput } from './categorize/index.ts';
 import type { Category, Task } from './types.ts';
 
@@ -8,8 +9,13 @@ import type { Category, Task } from './types.ts';
  * Deliberately sequential with a gap between calls: the Gemini free tier allows
  * only a handful of requests a minute, and a burst would fail half-way. On the
  * first classification error it stops and says why, rather than hammering an
- * API that is already refusing.
+ * API that is already refusing. A reply that names no category is about that
+ * one task: it stays in Inbox and the sort goes on, or it would stop at the
+ * same task every time.
  */
+
+/** This many of those in a row, and it is the model, not the tasks. */
+const MAX_UNUSABLE = 5;
 
 export interface SortProgress {
   done: number;
@@ -71,6 +77,7 @@ export async function sortInbox(
     onProgress?.({ ...progress });
   };
 
+  let unusable = 0;
   for (const [index, queued] of targets.entries()) {
     if (abort?.aborted) return cancelled();
     if (index > 0) await sleep(delayMs);
@@ -90,7 +97,13 @@ export async function sortInbox(
         project: task.project,
         tags: task.tags,
       });
+      unusable = 0;
     } catch (error) {
+      if (error instanceof UnusableReplyError && ++unusable < MAX_UNUSABLE) {
+        progress.done += 1;
+        onProgress?.({ ...progress });
+        continue;
+      }
       return {
         ...progress,
         stoppedReason: error instanceof Error ? error.message : 'Classification failed.',

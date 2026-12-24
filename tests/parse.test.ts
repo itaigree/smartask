@@ -473,3 +473,137 @@ test('"this friday" is the date, and "this" leaves the title with it', () => {
   // "this" with no day after it is an ordinary word.
   assert.equal(parseTask('fix this bug', NOW).title, 'fix this bug');
 });
+
+/** Wednesday 2026-12-23. */
+const DEC = new Date(2026, 11, 23, 9, 0, 0);
+const read = (text: string) => {
+  const d = parseTask(text, DEC);
+  return [d.title, d.due, d.priority];
+};
+
+test('the words that introduce a date leave with it', () => {
+  assert.deepEqual(read('book a table for friday'), ['book a table', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('book a table for friday at 8'), ['book a table at 8', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('call mom the day after tomorrow'), ['call mom', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('meeting on the 3rd of march'), ['meeting', '2027-03-03', 'Normal']);
+  assert.deepEqual(read('report (due 25/12) to dana'), ['report to dana', '2026-12-25', 'Normal']);
+  for (const lead of ['עד ליום', 'עד יום', 'עד לתאריך', 'ליום', 'עד ה-']) {
+    assert.deepEqual(read(`להגיש דוח ${lead} 25/12`), ['להגיש דוח', '2026-12-25', 'Normal'], lead);
+  }
+  // The word belongs to what comes after the date.
+  assert.equal(read('prepare slides for tomorrow meeting')[0], 'prepare slides for meeting');
+  assert.equal(read('cancel the friday meeting')[0], 'cancel the meeting');
+});
+
+test('a currency sign that closes an amount does not hide the date after it', () => {
+  assert.deepEqual(read('לשלם לדני 50 ₪ 25/12'), ['לשלם לדני 50 ₪', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('לשלם לדני 50₪ 25.12'), ['לשלם לדני 50₪', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('buy gum ₪5.10'), ['buy gum ₪5.10', null, 'Normal']);
+});
+
+test('a time written with @ is not a tag', () => {
+  for (const time of ['@9:30', '@9', '@9am', '@10:30pm', '@9-10', '@12']) {
+    const d = parseTask(`dentist tomorrow ${time}`, DEC);
+    assert.deepEqual([d.title, d.due, d.tags], [`dentist ${time}`, '2026-12-24', []], time);
+  }
+  const d = parseTask('print it @3d-print @2027 @בית', DEC);
+  assert.deepEqual([d.title, d.tags], ['print it', ['3d-print', '2027', 'בית']]);
+});
+
+test('a range of days is one date: its first day, and all of it leaves the title', () => {
+  const ranges: Record<string, string> = {
+    'חופשה 10/1-15/1': '2027-01-10',
+    'חופשה 10-15/1': '2027-01-10',
+    'חופשה 10.1 – 15.1': '2027-01-10',
+    'trip 28/12-3/1': '2026-12-28',
+    'trip 24/12/2026-28/12/2026': '2026-12-24',
+    'trip 2026-12-25 - 2026-12-28': '2026-12-25',
+    'trip nov 5-7': '2027-11-05',
+    'trip 24-27 dec': '2026-12-24',
+    'trip dec 28 - jan 3': '2026-12-28',
+    'trip 28 dec - 3 jan 2027': '2026-12-28',
+    // It has begun: its last day is what is left of it.
+    'trip 20/12-27/12': '2026-12-27',
+    'trip 20-27 dec': '2026-12-27',
+  };
+  for (const [text, due] of Object.entries(ranges)) {
+    assert.deepEqual(read(text), [text.split(' ')[0], due, 'Normal'], text);
+  }
+  assert.equal(read('חופשה מ-10/1-15/1 עם הילדים')[0], 'חופשה עם הילדים');
+});
+
+test('what only looks like a range is not cut in half', () => {
+  assert.deepEqual(read('buy 1.5-2.5 ליטר חלב'), ['buy 1.5-2.5 ליטר חלב', null, 'Normal']);
+  assert.deepEqual(read('לקנות 1.5-2 ליטר חלב'), ['לקנות 1.5-2 ליטר חלב', null, 'Normal']);
+  assert.deepEqual(read('milk 1/2 - 3/4 cup'), ['milk 1/2 - 3/4 cup', null, 'Normal']);
+  assert.deepEqual(read('python 3.10-3.12'), ['python 3.10-3.12', null, 'Normal']);
+  assert.deepEqual(read('milk 1/2-3/4 cup'), ['milk 1/2-3/4 cup', null, 'Normal']);
+  assert.deepEqual(read('חופשה 15/1-10/1'), ['חופשה 15/1-10/1', '2027-01-15', 'Normal']);
+  assert.deepEqual(read('chapter 3 - 15/1'), ['chapter 3', '2027-01-15', 'Normal']);
+});
+
+test('a fraction of something is not a date', () => {
+  assert.deepEqual(read('read 2/3 of the book'), ['read 2/3 of the book', null, 'Normal']);
+  assert.deepEqual(read('תשלום 3/12 של המשכנתא'), ['תשלום 3/12 של המשכנתא', null, 'Normal']);
+  assert.deepEqual(read('להעביר 1/3 של הסכום'), ['להעביר 1/3 של הסכום', null, 'Normal']);
+  assert.deepEqual(read('1/3 פגישה עם דני'), ['פגישה עם דני', '2027-03-01', 'Normal']);
+});
+
+test('a number beside a date is not taken for a part of it', () => {
+  // A time, pages or a number of people before a month and its day is no range of days.
+  assert.deepEqual(read('team sync 10-11 dec 24'), ['team sync 10-11', '2026-12-24', 'Normal']);
+  assert.deepEqual(read('finish pages 20-30 dec 28'), ['finish pages 20-30', '2026-12-28', 'Normal']);
+  assert.deepEqual(read('trip 24-27 dec 10:00'), ['trip 10:00', '2026-12-24', 'Normal']);
+  // The amount or the length after a date has a unit of its own.
+  assert.deepEqual(read('לשלם ארנונה 1/3 - 500 ₪'), ['לשלם ארנונה - 500 ₪', '2027-03-01', 'Normal']);
+  assert.deepEqual(read('לשלם ארנונה 1/3-500 ₪'), ['לשלם ארנונה -500 ₪', '2027-03-01', 'Normal']);
+  assert.deepEqual(read('לשלם לגננת עד 15.1 - 300 ₪'), ['לשלם לגננת - 300 ₪', '2027-01-15', 'Normal']);
+  assert.deepEqual(read('פגישה עם דנה ב-25.12 - 45 דקות'), ['פגישה עם דנה - 45 דקות', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('pay rent by 1/2 - 500 dollars'), ['pay rent - 500 dollars', '2027-02-01', 'Normal']);
+  // A time, a price or a version before the date is not joined to it.
+  assert.deepEqual(read('פגישה בשעה 10.30 - 25/12')[1], '2026-12-25');
+  assert.deepEqual(read('לשלם 49.90 - 25/12')[1], '2026-12-25');
+  assert.deepEqual(read('release 2.4 - 15/1')[1], '2027-01-15');
+  // Nor is a time after it.
+  assert.deepEqual(read('meeting tomorrow - 10.30'), ['meeting - 10.30', '2026-12-24', 'Normal']);
+  assert.deepEqual(read('תור לרופא 25/12 - 10.30'), ['תור לרופא - 10.30', '2026-12-25', 'Normal']);
+});
+
+test('"של" after a date says whose it is', () => {
+  assert.deepEqual(read('יום הולדת ב-5/12 של אמא'), ['יום הולדת של אמא', '2027-12-05', 'Normal']);
+  assert.deepEqual(read('פגישה 5/11 של ועד הבית'), ['פגישה של ועד הבית', '2027-11-05', 'Normal']);
+  assert.deepEqual(read('birthday party on 5/12 of my mom'), ['birthday party of my mom', '2027-12-05', 'Normal']);
+});
+
+test('a year written after the first day of a range counts', () => {
+  assert.deepEqual(read('trip 10/1/2028-15/1'), ['trip', '2028-01-10', 'Normal']);
+  assert.deepEqual(read('חופשה 24/12/2027-3/1'), ['חופשה', '2027-12-24', 'Normal']);
+  assert.deepEqual(read('חופשה 24/12/2026-28/12'), ['חופשה', '2026-12-24', 'Normal']);
+});
+
+test('a sign that touches the next number opens a price', () => {
+  assert.deepEqual(read('buy 2 $5.10 pens'), ['buy 2 $5.10 pens', null, 'Normal']);
+  assert.deepEqual(read('order 2 €4.05 coffees'), ['order 2 €4.05 coffees', null, 'Normal']);
+});
+
+test('the marks right after a priority word leave with it', () => {
+  assert.deepEqual(read('Urgent! call the bank'), ['call the bank', null, 'Urgent']);
+  assert.deepEqual(read('ASAP!!! renew insurance'), ['renew insurance', null, 'Urgent']);
+  assert.deepEqual(read('call the bank urgent!!'), ['call the bank', null, 'Urgent']);
+});
+
+test('a mark attached to a date or a tag sets no priority', () => {
+  assert.deepEqual(read('call mom tomorrow!'), ['call mom!', '2026-12-24', 'Normal']);
+  assert.deepEqual(read('call mom friday!!'), ['call mom!!', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('call mom @family!')[2], 'Normal');
+  assert.deepEqual(read('call mom tomorrow !'), ['call mom', '2026-12-24', 'High']);
+  assert.deepEqual(read('pay rent friday !!'), ['pay rent', '2026-12-25', 'Urgent']);
+});
+
+test('a hyphenated word is not cut in half', () => {
+  for (const text of ['urgent-care appointment', 'friday-night dinner', 'offsite monday-wednesday', 'pre-friday call']) {
+    assert.deepEqual(read(text), [text, null, 'Normal'], text);
+  }
+  assert.deepEqual(read('פגישה ב-friday'), ['פגישה', '2026-12-25', 'Normal']);
+  assert.deepEqual(read('non-urgent email'), ['email', null, 'Low']);
+});
