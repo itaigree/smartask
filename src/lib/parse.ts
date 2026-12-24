@@ -196,16 +196,29 @@ const ENGLISH_DATE_LEAD_IN = /(?:^|\s)(?:on|due|before|until|till)\s+$/u;
 /** Something measured in inches: "test the site on 13.3 in laptop". */
 const SCREEN_AFTER = /^\s*in\s+(?:laptop|screen|monitor|tablet|display|tv|phone|macbook|ipad)s?(?![\p{L}\p{N}])/u;
 
-/** A clock time or a price, not a date: "at 9.05", "בשעה 9.30", "₪5.10". */
-const TIME_OR_MONEY_BEFORE = /(?:(?:^|\s)(?:at|@|בשעה|שעה)\s*|(?<!\p{N}\s*)[₪$€£]\s*)$/u;
-/** A sign that opens an amount; in "50 ₪ 25/12" it closes the one before it. */
-const MONEY_BEFORE = /(?<!\p{N}\s*)[₪$€£]\s*$/u;
+/** A sign that opens an amount: "₪5.10", "2 $5.10 pens". In "50 ₪ 25/12" it closes the one before it. */
+const MONEY_BEFORE = /(?:(?<!\p{N}\s*)[₪$€£]\s*|[₪$€£])$/u;
+/** A clock time, not a date: "at 9.05", "בשעה 9.30". */
+const TIME_BEFORE = /(?:^|\s)(?:at|@|בשעה|שעה)\s*$/u;
+
+/**
+ * The unit of "1.5-2.5 ליטר" and "1/2 - 3/4 cup" stands after the second number.
+ * In "1/3 - 500 ₪" that number is something else, with a unit of its own.
+ */
+const REST_OF_DECIMALS = /^[-–—־]\d{1,2}(?:\.\d+)?(?![\d./])/;
+const REST_OF_FRACTIONS = /^(?:\s*[-–—־]\s*\d{1,2}\/\d{1,2}|[-–—־]\d{1,2})(?![\d./])/;
 
 /** English words that can sit right before a date: "pay rent by 25.12". */
 const DATE_WORDS_BEFORE = new Set(['on', 'by', 'due', 'before', 'until', 'till', 'til', 'for']);
 
 /** What follows a fraction: "2/3 of the book". */
-const PART_OF = new RegExp(`^\\s*(?:of|של)${WE}`, 'u');
+const PART_OF = new RegExp(`^\\s*of${WE}`, 'u');
+/**
+ * "של" says whose it is as often as of what: "פגישה 5/11 של ועד הבית" is a
+ * date. It makes a fraction only after something that is counted.
+ */
+const PART_OF_HE = new RegExp(`^\\s*של${WE}`, 'u');
+const COUNTED_BEFORE = /(?:^|[^\p{L}])ו?ה?(?:תשלום|תשלומים|מספר|חלק|פרק|שיעור|לקרוא|לסיים|להוסיף|לשלם|להעביר|להחזיר)\s+$/u;
 
 /** Is the number before an everyday word an amount: "1/2 day", "1.5 יום", "15.6 in laptop"? */
 function isAmount(
@@ -245,26 +258,26 @@ function plausibleDayMonth(
   month: number,
 ): boolean {
   const before = text.slice(0, start);
-  // The unit of "1.5-2.5 ליטר" stands after the second number.
-  const after = text.slice(end).replace(/^\s*[-–—־]\s*\d[\d.,/]*/, '');
+  const introduced = DATE_LEAD_IN.test(before);
+  const after = text.slice(end).replace(separator === '/' ? REST_OF_FRACTIONS : REST_OF_DECIMALS, '');
   if (separator === '/' && day === 24 && month === 7) return false; // "24/7 pharmacy"
-  // "read 2/3 of the book", "תשלום 3/12 של המשכנתא"
-  if (separator === '/' && day <= month && PART_OF.test(after)) return false;
+  // "read 2/3 of the book", "תשלום 3/12 של המשכנתא", but not "ב-5/12 של אמא"
+  if (separator === '/' && day <= month && !introduced
+    && (PART_OF.test(after) || (PART_OF_HE.test(after) && COUNTED_BEFORE.test(before)))) return false;
   // A unit after a quantity-like number: "1.5 ליטר", "ב-1.5 חודשים", "1/2 kg" —
   // but "15/11 חבילה" (a day after a month cannot be a fraction) is still a date.
   const quantityLike = separator === '.' || day < month;
   if (quantityLike && UNIT_AFTER.test(after)) return false;
   if (isAmount(text, start, end, separator, day, month)) return false;
   // "by", "עד", "ב-" right before it: otherwise, this is a date.
-  if (DATE_LEAD_IN.test(before)) return true;
+  if (introduced) return true;
+  if (MONEY_BEFORE.test(before)) return false;
   if (separator === '.') {
-    if (TIME_OR_MONEY_BEFORE.test(before)) return false;
+    if (TIME_BEFORE.test(before)) return false;
     // "python 3.12", "pay 5.10": a dotted number right after an English word is
     // a version or an amount. Hebrew writes dates this way (פגישה 25.12), English rarely does.
     const word = /(?:^|\s)([a-z][a-z0-9'’]*)\s*$/.exec(before);
     if (word && !DATE_WORDS_BEFORE.has(word[1])) return false;
-  } else if (MONEY_BEFORE.test(before)) {
-    return false;
   }
   return true;
 }
@@ -353,7 +366,7 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       const day = Number(m[1]);
       const month = Number(m[3]);
       // The end of what was no range of days above: "python 3.10-3.12".
-      if (JOINED_BEFORE.test(text.slice(0, m.index))) return null;
+      if (JOINED_BEFORE.exec(text.slice(0, m.index))?.[1] === m[2]) return null;
       if (!plausibleDayMonth(text, m.index, m.index + m[0].length, m[2], day, month)) return null;
       return nextDayMonth(now, month - 1, day);
     }],
@@ -446,9 +459,13 @@ function rangeMatchers(now: Date): Array<[RegExp, Builder]> {
       return first && last && first < last ? first : null;
     }],
     // 10/1-15/1, 28/12/26 - 3/1/27
-    [re(`${FIRST}(\\d{1,2})([./])(\\d{1,2})(?:\\2(?:\\d{4}|\\d{2}))?${TO}(\\d{1,2})\\2(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?${NE}`), (m, text) => {
-      const [firstDay, firstMonth, lastDay, lastMonth] = [n(m[1]), n(m[3]), n(m[4]), n(m[5])];
-      const year = m[6] ? fullYear(m[6]) : null;
+    [re(`${FIRST}(\\d{1,2})([./])(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?${TO}(\\d{1,2})\\2(\\d{1,2})(?:\\2(\\d{4}|\\d{2}))?${NE}`), (m, text) => {
+      const [firstDay, firstMonth, lastDay, lastMonth] = [n(m[1]), n(m[3]), n(m[5]), n(m[6])];
+      // Written after the first day alone ("10/1/2028-15/1"), the year is the last day's too, or the one before it
+      const turns = lastMonth < firstMonth || (lastMonth === firstMonth && lastDay < firstDay);
+      const fromFirst = m[4] ? fullYear(m[4]) + (turns ? 1 : 0) : null;
+      const year = m[7] ? fullYear(m[7]) : fromFirst;
+      if (fromFirst !== null && fromFirst !== year) return null;
       if (year !== null && !plausibleYear(year, now)) return null;
       const end = m.index + m[0].length;
       if (year === null && !(plausibleDayMonth(text, m.index, end, m[2], firstDay, firstMonth)
@@ -471,15 +488,24 @@ function rangeMatchers(now: Date): Array<[RegExp, Builder]> {
     // dec 20-27, 20-27 dec
     [re(`${WS}(${MONTH_NAMES})\\.?\\s+${DAY}[-–—־]${DAY}${YEAR}${NE}`), (m, text) =>
       n(m[2]) < n(m[3]) ? named(m, text, [n(m[2]), month(m[1])], [n(m[3]), month(m[1])], m[4]) : null],
-    [re(`${FIRST}${DAY}[-–—־]${DAY}\\s+(?:of\\s+)?(${MONTH_NAMES})\\.?${YEAR}${WE}`), (m, text) =>
+    // (not "team sync 10-11 dec 24", where the day comes after the month and 10-11 is a time)
+    [re(`${FIRST}${DAY}[-–—־]${DAY}\\s+(?:of\\s+)?(${MONTH_NAMES})\\.?${YEAR}${WE}(?!\\s+\\d{1,2}(?:st|nd|rd|th)?(?![\\p{N}:]))`), (m, text) =>
       n(m[1]) < n(m[2]) ? named(m, text, [n(m[1]), month(m[3])], [n(m[2]), month(m[3])], m[4]) : null],
   ];
 }
 
-/** Another full date joined to this one that makes no range with it ("15/1-10/1"). */
-const JOINED_AFTER = /^\s*[-–—־]\s*\d{1,2}([./])\d{1,2}(?:\1\d{2,4})?(?![\p{L}\p{N}])/u;
+/** The day and month a match ends with, for what is joined to it: "15/1", "15/1/27". */
+const ENDS_AS_DATE = /\d([./])\d{1,2}(?:\1\d{2,4})?$/u;
+const DATE_AFTER = /^\s*[-–—־]\s*\d{1,2}([./])(\d{1,2})(?:\1\d{2,4})?(?![\p{L}\p{N}])/u;
 
-const JOINED_BEFORE = /\p{N}[./]\p{N}+\s*[-–—־]\s*$/u;
+/** Is another full date joined to this one, that makes no range with it ("15/1-10/1")? Not the time in "25/12 - 10.30". */
+function joinedAfter(match: string, after: string): boolean {
+  const next = DATE_AFTER.exec(after);
+  return next !== null && next[1] === ENDS_AS_DATE.exec(match)?.[1] && Number(next[2]) >= 1 && Number(next[2]) <= 12;
+}
+
+/** A number like the one after it, joined to it: the "3.10-" of "python 3.10-3.12", not the time in "10.30 - 25/12". */
+const JOINED_BEFORE = /\p{N}([./])\p{N}+[-–—־]$/u;
 
 /** A typed year a task could mean: last year up to ten years ahead. */
 function plausibleYear(year: number, now: Date): boolean {
@@ -549,7 +575,7 @@ function matchDate(text: string, now: Date): DateMatch | null {
       }
       // Half of something this can't read as one stretch of days: the day is
       // still useful, but cutting it would leave a scrap of the rest.
-      if (JOINED_AFTER.test(text.slice(end))) return { due: toISODate(date), start: end, end };
+      if (joinedAfter(m[0], text.slice(end))) return { due: toISODate(date), start: end, end };
       const lead = text.slice(0, start);
       const leadIn = (CLAUSE_ENDS.test(text.slice(end)) && LEAD_IN_AT_END.exec(lead)) || LEAD_IN.exec(lead);
       return { due: toISODate(date), start: leadIn ? leadIn.index : start, end };

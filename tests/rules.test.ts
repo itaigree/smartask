@@ -194,12 +194,24 @@ test('a Hebrew category called by an everyday word is only named by a tag', () =
 });
 
 test('"book a table" is not about Books, "return the book" is', () => {
-  const categories = ['Books', 'Shows', 'Plans', 'Cars'];
-  for (const text of ['book a table', 'Book a flight tomorrow', 'remember to book the hotel', 'please book a room', 'show dan the photos', 'plan the trip']) {
+  const categories = ['Books', 'Shows', 'Cars'];
+  for (const text of ['book a table', 'Book a flight tomorrow', 'remember to book the hotel', 'please book a room', 'show dan the photos']) {
     assert.equal(categoryNamedInText(text, categories), null, text);
   }
   assert.equal(categoryNamedInText('return the book', categories), 'Books');
   assert.equal(categoryNamedInText('book a table and return the book', categories), 'Books');
   assert.equal(categoryNamedInText('books for the kids', categories), 'Books');
   assert.equal(categoryNamedInText('car wash', categories), 'Cars');
+  assert.equal(categoryNamedInText('Book club meeting', categories), 'Books');
+  assert.equal(categoryNamedInText('show tickets', categories), 'Shows');
+});
+
+test('a verb that is what the category is for names it', () => {
+  const tasks = {
+    Calls: 'Call mom', Orders: 'Order a new water filter', Emails: 'Email Dana the contract',
+    Repairs: 'Repair the sink', Walks: 'Walk the dog', Bills: 'Bill from the electric company', Plans: 'plan the trip',
+  };
+  for (const [category, title] of Object.entries(tasks)) {
+    assert.equal(categorizeByRules({ title, categories: [category] }).category, category, title);
+  }
 });

@@ -149,13 +149,14 @@ const NOT_PREFIXED = new Set(['מספר', 'לספר', 'לשיר']);
 const NOT_A_SINGULAR = new Set(['good', 'need', 'want', 'mean', 'thank', 'custom', 'look']);
 
 /**
- * Singulars that are also what a task tells you to do: "book a table" is not
- * about "Books", though "return the book" is.
+ * Singulars that are also what a task tells you to do, and then mean something
+ * else: "book a table" is not about "Books", though "return the book" is. (To
+ * call, order or repair is what "Calls", "Orders" and "Repairs" are for.) With
+ * what makes them the thing after all: "book club", "show tickets".
  */
-const ALSO_A_VERB = new Set([
-  'book', 'show', 'plan', 'order', 'call', 'bill', 'test', 'report', 'email', 'text', 'visit',
-  'drive', 'run', 'work', 'repair', 'review', 'record', 'print', 'play', 'cook', 'watch', 'water',
-  'check', 'clean', 'paint', 'park', 'stock', 'ship', 'trade', 'train', 'travel', 'walk', 'file',
+const ALSO_A_VERB = new Map([
+  ['book', /^\s+(?:club|report|review|list|fair|store|shop|shelf|launch|signing|swap|sale|cover|chapter)s?(?!\p{L})/iu],
+  ['show', /^\s+(?:ticket|time|rehearsal|review|premiere|starts?)s?(?!\p{L})/iu],
 ]);
 /** The text before a word that is what to do: the start of the task, "to", "please". */
 const VERB_AFTER =
@@ -222,7 +223,8 @@ export function categoryNamedInText(
     for (const m of haystack.matchAll(re)) {
       const word = m[0].toLowerCase();
       if (word !== key && NOT_PREFIXED.has(word)) continue;
-      if (word !== key && ALSO_A_VERB.has(word) && VERB_AFTER.test(haystack.slice(0, m.index))) continue;
+      const asNoun = word === key ? undefined : ALSO_A_VERB.get(word);
+      if (asNoun && VERB_AFTER.test(haystack.slice(0, m.index)) && !asNoun.test(haystack.slice(m.index + word.length))) continue;
       return name;
     }
   }
