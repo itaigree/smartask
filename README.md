@@ -31,6 +31,7 @@ through no third party. The published site does count visits, anonymously: see
 | `today`, `tonight`, `tomorrow`, `friday`, `next monday`, `in 3 days`, `in 2 weeks`, `a week from friday`, `next week`, `friday next week`, `next month` | Due date |
 | `25/12`, `25/12/2027`, `2026-12-25`, `dec 25`, `3 march 2028` | Due date. A day and month with no year that has already passed means next year. |
 | `25.12` | Due date at the start, after `by` or `on`, or in Hebrew. After another English word it stays in the title (`python 3.12`). |
+| `10/1-15/1`, `10-15/1`, `20-27 dec`, `dec 28 - jan 3` | Due date: the first day of the range, or the last once it has begun |
 | `עד 10/11`, `ב-10/11`, `ב10.11` | Due date — the Hebrew preposition leaves the title with it |
 | `!` / `!!` (or more), as a word of their own | High / Urgent priority |
 | `asap`, `as soon as possible`, `top priority`, `now!` | Urgent, anywhere in the task |
@@ -38,7 +39,7 @@ through no third party. The published site does count visits, anonymously: see
 | `not urgent`, `non-urgent`, `not important`, `low priority`, `no rush` | Low, anywhere |
 | `urgent`, `critical` / `important`, `soon` / `someday`, `whenever` | Urgent / High / Low — only at the start or end of the task (`Urgent: call the bank`), in any letter case |
 | `#project` | Project (the last one, if there are several) |
-| `@tag` | Tag. `@urgent`, `@important`, `@someday`, `#asap` and the like also set the priority when nothing else did. |
+| `@tag` | Tag. `@urgent`, `@important`, `@someday`, `#asap` and the like also set the priority when nothing else did. A time (`@9:30`) is not a tag and stays in the title. |
 | anything after ` // ` | Note |
 
 `friday` (or `this friday`) is the coming Friday — today, if it is Friday.
@@ -50,8 +51,8 @@ The box is a single line, so a pasted line break becomes a space and does not
 start a note. Use ` // ` for that: `renew passport // last time it took 3 weeks`.
 
 The parser would rather miss a date than invent one. Numbers that are probably
-quantities, prices, times or versions — `1.5 ליטר`, `1/2 kg`, `at 9.05`,
-`python 3.12`, `24/7` — stay in the title, and so does anything inside a link.
+quantities, prices, times or versions — `1.5 ליטר`, `1/2 kg`, `2/3 of the book`,
+`at 9.05`, `python 3.12`, `24/7` — stay in the title, and so does anything inside a link.
 With AI on, Gemini still catches a date the parser left alone. Impossible dates
 such as `31/02` are never rolled into another day.
 

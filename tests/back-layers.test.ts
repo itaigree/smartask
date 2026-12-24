@@ -7,9 +7,9 @@ import { createBackLayers } from '../src/lib/back-layers.ts';
  * later (its popstate comes after), on the entry before the one that was
  * current when it was called; the back gesture is the user's and immediate.
  */
-function fakeBrowser() {
-  const entries: unknown[] = ['page'];
-  let index = 0;
+function fakeBrowser(leftOver = 0) {
+  const entries: unknown[] = ['page', ...Array(leftOver).fill({ smartaskLayer: true })];
+  let index = leftOver;
   const queued: Array<() => void> = [];
   let onPop = () => {};
   const goTo = (target: number) => {
@@ -127,4 +127,23 @@ test('releasing twice steps back once', () => {
 test('a popstate with nothing open is left to the browser', () => {
   const b = fakeBrowser();
   assert.doesNotThrow(() => b.layers.popped());
+});
+
+test('entries left by sheets that were open at a reload are cleared, so the first back leaves', () => {
+  for (const leftOver of [1, 2]) {
+    const b = fakeBrowser(leftOver);
+    b.settle();
+    assert.equal(b.depth(), 0);
+    assert.equal(b.gesture(), 'left the app');
+  }
+});
+
+test('a sheet opened while that is under way still gets its own entry', () => {
+  const b = fakeBrowser(1);
+  let closed = 0;
+  b.layers.open(() => closed++);
+  b.settle();
+  assert.equal(b.depth(), 1);
+  assert.equal(b.gesture(), 'stayed');
+  assert.equal(closed, 1);
 });

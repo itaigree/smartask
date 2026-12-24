@@ -257,3 +257,12 @@ test('a task saved before reminders existed, or with a damaged one, simply has n
     '2026-11-18T07:00:00.000Z',
   );
 });
+
+test('undoing a reopen puts the old completion date back', async () => {
+  const repo = createLocalRepository(undefined, memoryStore());
+  const { task } = await repo.captureTask('call the bank');
+  await repo.updateTask(task.id, { status: 'Done' });
+  await repo.updateTask(task.id, { status: 'Todo' });
+  const undone = await repo.updateTask(task.id, { status: 'Done', completedAt: '2026-11-01' });
+  assert.equal(undone.completedAt, '2026-11-01');
+});

@@ -45,6 +45,13 @@ function savePending(text: string | null): void {
   }
 }
 
+/** Is the box on screen, and not under the sticky header? */
+function inView(field: HTMLElement): boolean {
+  const { top, bottom } = field.getBoundingClientRect();
+  const header = document.querySelector('.header')?.getBoundingClientRect().bottom ?? 0;
+  return top >= Math.min(header, window.innerHeight) - 1 && bottom <= window.innerHeight + 1;
+}
+
 /**
  * The capture box. It parses as you type, so you can see what the app
  * understood before committing — the same pure parser the server uses.
@@ -150,7 +157,14 @@ export default function QuickAdd({
     // refilling the box. Add waits until speech has ended.
     if (listening) return;
     await add(text);
-    inputRef.current?.focus();
+    // Ready for the next one, unless the user has moved on meanwhile: a slow
+    // save must not pull the page, or the keyboard, back up here.
+    const field = inputRef.current;
+    if (!field || !inView(field)) return;
+    const active = document.activeElement;
+    if (!active || active === document.body || field.form?.contains(active)) {
+      field.focus({ preventScroll: true });
+    }
   }
 
   /**

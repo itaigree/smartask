@@ -77,9 +77,13 @@ export function dueLabel(due: string, daysAway: number | null): string {
   if (daysAway <= 6) {
     return new Date(due + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long' });
   }
-  return new Date(due + 'T00:00:00').toLocaleDateString(undefined, {
+  const date = new Date(due + 'T00:00:00');
+  const today = new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysAway);
+  return date.toLocaleDateString(undefined, {
     day: 'numeric',
     month: 'short',
+    // A date that has passed this year means the next one: say so.
+    ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
   });
 }
 

@@ -70,7 +70,10 @@ export type TaskPatch = Partial<
   Pick<
     Task,
     'title' | 'category' | 'priority' | 'status' | 'due' | 'project' | 'tags' | 'note' | 'reminder'
-  >
+  > & {
+    /** Only with `status`, to put back a completion undone by mistake; left out, Done means today. */
+    completedAt: string | null;
+  }
 >;
 
 export function isBuiltInCategory(value: unknown): value is BuiltInCategory {

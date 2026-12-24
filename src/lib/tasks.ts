@@ -93,10 +93,14 @@ export function createTaskRepository(
   /**
    * Notion answers "not found" both for a task deleted there and for a
    * database the integration can no longer see. Asking for the database tells
-   * them apart, so a deleted task is not reported as a missing database.
+   * them apart, so a deleted task is not reported as a missing database. One
+   * still in the trash is refused as an "archived block" instead.
    */
   async function pageIsGone(error: unknown): Promise<boolean> {
-    if (notionErrorCode(error) !== 'object_not_found') return false;
+    const code = notionErrorCode(error);
+    const inTrash = code === 'validation_error'
+      && /archived|in (?:the )?trash/i.test(String((error as { message?: unknown }).message));
+    if (code !== 'object_not_found' && !inTrash) return false;
     try {
       await client.databases.retrieve({ database_id: config.databaseId });
       return true;

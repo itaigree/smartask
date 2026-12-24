@@ -251,7 +251,7 @@ export function patchToProperties(patch: TaskPatch): Record<string, unknown> {
   if (patch.status !== undefined) {
     out[PROPS.status] = { select: { name: patch.status } };
     out[PROPS.completedAt] = patch.status === 'Done'
-      ? { date: { start: toISODate(new Date()) } } // the local day, as phone-only mode does
+      ? { date: { start: patch.completedAt ?? toISODate(new Date()) } } // the local day, as phone-only mode does
       : { date: null };
   }
   return out;

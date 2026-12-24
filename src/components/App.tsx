@@ -21,6 +21,7 @@ import {
   countLocalTasks, createLocalRepository, requestPersistentStorage,
 } from '../lib/local-store.ts';
 import { createTaskRepository } from '../lib/tasks.ts';
+import { browserBackLayers } from '../lib/back-layers.ts';
 import AiSettings from './AiSettings.tsx';
 import ConnectForm from './ConnectForm.tsx';
 import LocalBackup from './LocalBackup.tsx';
@@ -93,6 +94,9 @@ export default function App() {
     setGemini(loadGeminiConfig());
     setCustomCategoriesState(loadCustomCategories());
     setReady(true);
+    // Now, not when the first sheet opens: it also clears what a reload with a
+    // sheet open left in the history.
+    browserBackLayers();
   }, []);
 
   const mode = resolveStorageMode(config, localChosen);
@@ -232,9 +236,10 @@ export default function App() {
       )}
       <div hidden={showAi}>
         <TaskBoard
-          // A different store, or a restored backup, is a fresh board; changing
-          // the AI settings is not — the board and its pending saves carry on.
-          key={`${mode}:${mode === 'notion' ? config?.databaseId : 'device'}:${revision}`}
+          // A different store is a fresh board. Changing the AI settings or
+          // restoring a backup is not: the board, a half-typed task and its
+          // pending saves carry on, and a new `repo` makes it read again.
+          key={`${mode}:${mode === 'notion' ? config?.databaseId : 'device'}`}
           repo={repo}
           storage={
             mode === 'notion' && config

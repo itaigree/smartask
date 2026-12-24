@@ -192,3 +192,17 @@ test('completing a task answers its reminder: reopened later, it does not ring a
   assert.equal(answeredByCompleting(task({ status: 'Todo', reminder: past }), NOW), false);
   assert.equal(answeredByCompleting(task({ status: 'Done' }), NOW), false);
 });
+
+test('"In 1 hour" is an hour away in the hour that repeats when summer time ends', () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Asia/Jerusalem';
+  try {
+    // 25 October 2026: at 02:00 the clock goes back to 01:00.
+    const now = new Date('2026-10-24T22:30:20Z'); // 01:30:20, the first time round
+    const { at: ring } = reminderPresets(now, null)[0];
+    assert.equal(ring.toISOString(), '2026-10-24T23:30:00.000Z');
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});

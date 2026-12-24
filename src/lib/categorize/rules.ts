@@ -133,13 +133,33 @@ const EVERYDAY_WORDS = new Set([
   'a', 'an', 'the', 'it', 'its', 'us', 'we', 'me', 'my', 'he', 'she', 'you', 'is', 'am', 'are',
   'be', 'do', 'go', 'to', 'of', 'in', 'on', 'at', 'by', 'as', 'or', 'so', 'no', 'if', 'up',
   'all', 'and', 'for', 'not', 'now', 'new', 'out', 'other', 'more', 'next', 'later',
+  // Hebrew has no capitals to tell a name by, so these are only ever named by a tag.
+  'אחר', 'אחרת', 'אחרים', 'אחרות', 'אחרי', 'עוד', 'כל', 'הכל', 'הכול', 'חדש', 'חדשה', 'חדשים',
+  'של', 'שלי', 'זה', 'זו', 'זאת', 'את', 'עם', 'על', 'אל', 'לא', 'כן', 'גם', 'רק', 'או', 'אם',
+  'כי', 'יש', 'אין', 'מה', 'מי', 'אני', 'הוא', 'היא', 'יותר', 'עכשיו', 'אחד', 'אחת', 'הבא', 'הבאה',
 ]);
+
+/** Whole words that only look like a prefix and a name: "מספר" (number) is not "מ" + "ספר" (book). */
+const NOT_PREFIXED = new Set(['מספר', 'לספר', 'לשיר']);
 
 /**
  * Words that look like the singular of a category name and are not: "new" is
  * not one of the "News", and "buy a new phone" was filed under it.
  */
 const NOT_A_SINGULAR = new Set(['good', 'need', 'want', 'mean', 'thank', 'custom', 'look']);
+
+/**
+ * Singulars that are also what a task tells you to do: "book a table" is not
+ * about "Books", though "return the book" is.
+ */
+const ALSO_A_VERB = new Set([
+  'book', 'show', 'plan', 'order', 'call', 'bill', 'test', 'report', 'email', 'text', 'visit',
+  'drive', 'run', 'work', 'repair', 'review', 'record', 'print', 'play', 'cook', 'watch', 'water',
+  'check', 'clean', 'paint', 'park', 'stock', 'ship', 'trade', 'train', 'travel', 'walk', 'file',
+]);
+/** The text before a word that is what to do: the start of the task, "to", "please". */
+const VERB_AFTER =
+  /(?:^|[.!?;:\n]\s*|(?:^|[^\p{L}\p{N}])(?:to|please|and|then|must|should|can|let'?s|don'?t)\s+)[^\p{L}\p{N}]*$/iu;
 
 /**
  * How a category name may be spelled inside a task: the name itself, with a
@@ -197,9 +217,14 @@ export function categoryNamedInText(
     const prefix = /^\p{Script=Hebrew}/u.test(name) ? HEBREW_PREFIX : '';
     const re = new RegExp(
       `(?<![\\p{L}\\p{N}])${prefix}(?:${forms})(?![\\p{L}\\p{N}])`,
-      everyday ? 'u' : 'iu',
+      everyday ? 'gu' : 'giu',
     );
-    if (re.test(haystack)) return name;
+    for (const m of haystack.matchAll(re)) {
+      const word = m[0].toLowerCase();
+      if (word !== key && NOT_PREFIXED.has(word)) continue;
+      if (word !== key && ALSO_A_VERB.has(word) && VERB_AFTER.test(haystack.slice(0, m.index))) continue;
+      return name;
+    }
   }
   return null;
 }

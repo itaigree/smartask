@@ -1,4 +1,4 @@
-import { PRIORITY_WEIGHT, type Category, type Task } from './types.ts';
+import { categoryKey, PRIORITY_WEIGHT, sameCategory, type Category, type Task } from './types.ts';
 import { toISODate, addDays, localDateOf } from './parse.ts';
 
 /**
@@ -167,14 +167,20 @@ export function buildView(id: ViewId, tasks: Task[], now: Date = new Date()): Vi
     case 'categories': {
       // Built-ins in their usual order, then the user's own categories A-Z,
       // with Inbox last — so a new category gets its own group, not lost.
-      const custom = [...new Set(open.map((t) => t.category))]
-        .filter((c) => !CATEGORY_ORDER.includes(c))
-        .sort((a, b) => a.localeCompare(b));
+      // "Research" and "research" are one category, called as first found.
+      const names = new Map(CATEGORY_ORDER.map((c) => [categoryKey(c), c]));
+      const custom: Category[] = [];
+      for (const { category } of open) {
+        if (names.has(categoryKey(category))) continue;
+        names.set(categoryKey(category), category);
+        custom.push(category);
+      }
+      custom.sort((a, b) => a.localeCompare(b));
       const order = [...CATEGORY_ORDER.filter((c) => c !== 'Inbox'), ...custom, 'Inbox'];
 
       const groups: TaskGroup[] = [];
       for (const category of order) {
-        const list = open.filter((t) => t.category === category).sort(sort);
+        const list = open.filter((t) => sameCategory(t.category, category)).sort(sort);
         if (list.length) groups.push({ key: category, label: category, tasks: list });
       }
       return { id, groups, emptyMessage: 'No open tasks.' };
