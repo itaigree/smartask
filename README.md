@@ -20,8 +20,9 @@ Voice input and Gemini sorting work the same with either.
 
 **There is no server either way.** The app is a static site on GitHub Pages.
 Any token or key you give it is kept in your browser on your own device, and
-your browser talks to Notion and Gemini directly. Nothing passes through a
-third party.
+your browser talks to Notion and Gemini directly. Your tasks and tokens pass
+through no third party. The published site does count visits, anonymously: see
+[Visit count](#visit-count).
 
 ## What the capture box understands
 
@@ -300,11 +301,27 @@ Two things worth knowing:
   asks whether to forget the Gemini key and your custom categories too — say
   yes on a shared device. (The Gemini key alone can be removed any time with
   **Remove key** under **✦ AI**.) Tasks are never deleted: Notion keeps its
-  own, and phone-only tasks stay on the device.
+  own, and phone-only tasks stay on the device. The one outside script the app
+  loads is Cloudflare's visit counter, below.
 
 If that trade is wrong for you, the app can be put back behind a server — the
 token then lives in an environment variable and never reaches the browser. See
 the Status log in `PLAN.md` for what that change involves.
+
+## Visit count
+
+The published site counts visits with
+[Cloudflare Web Analytics](https://www.cloudflare.com/web-analytics/): free, no
+cookies, nothing stored on the device. It uses the Cloudflare site registered
+for `itaigree.github.io`, which all the apps on that address share; Cloudflare
+tells them apart by path (`/smartask/`). Each visit sends the page address, the
+referrer, the browser and device and the load timings. No tasks, tokens or keys
+are sent.
+
+It is a script from Cloudflare running on the page, so it is one more party you
+trust not to read what the page can read. To turn it off, set `TOKEN` to `''` in
+`src/components/VisitCount.tsx`. On a custom domain, add a Cloudflare site for
+that hostname and change both `TOKEN` and `HOST`.
 
 ## Development
 
@@ -352,6 +369,7 @@ src/
     Sheet.tsx           the bottom sheet both of those open in
     LocalBackup.tsx     back up and restore, phone-only mode
     TaskCard.tsx  ViewTabs.tsx  Chips.tsx  VoiceButton.tsx
+    VisitCount.tsx      loads the visit counter, on the published site only
   lib/
     parse.ts            text -> structured draft                (pure, tested)
     categorize/         Categorizer interface, rules, Gemini    (tested)

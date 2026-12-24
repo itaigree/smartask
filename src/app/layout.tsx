@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import VisitCount from '../components/VisitCount.tsx';
 import './globals.css';
 
 export const metadata: Metadata = {
@@ -20,6 +21,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <div className="shell">{children}</div>
+        <VisitCount />
       </body>
     </html>
   );
