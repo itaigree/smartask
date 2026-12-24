@@ -64,7 +64,10 @@ export function PriorityChip({ priority }: { priority: Priority }) {
   return <span className={`chip priority ${priority}`}>{priority}</span>;
 }
 
-/** Days until due, rendered the way a person would say it. */
+/**
+ * Days until due, rendered the way a person would say it. In the phone's own
+ * language, so show it in a <bdi>: "1 בפבר׳" must not take the page's direction.
+ */
 export function dueLabel(due: string, daysAway: number | null): string {
   if (daysAway === null) return due;
   if (daysAway === 0) return 'Today';
@@ -82,7 +85,11 @@ export function dueLabel(due: string, daysAway: number | null): string {
 
 export function DueChip({ due, daysAway }: { due: string; daysAway: number | null }) {
   const tone = daysAway === null ? '' : daysAway < 0 ? 'late' : daysAway <= 1 ? 'soon' : '';
-  return <span className={`chip due ${tone}`}>{dueLabel(due, daysAway)}</span>;
+  return (
+    <span className={`chip due ${tone}`}>
+      <bdi>{dueLabel(due, daysAway)}</bdi>
+    </span>
+  );
 }
 
 /**
@@ -102,7 +109,7 @@ export function ReminderChip({
   if (!onClick) {
     return (
       <span className={className}>
-        <span aria-hidden="true">🔔</span> {label}
+        <span aria-hidden="true">🔔</span> <bdi>{label}</bdi>
       </span>
     );
   }
@@ -113,7 +120,7 @@ export function ReminderChip({
       onClick={onClick}
       aria-label={`Reminder: ${label}. Tap to change.`}
     >
-      <span aria-hidden="true">🔔</span> {label}
+      <span aria-hidden="true">🔔</span> <bdi>{label}</bdi>
     </button>
   );
 }

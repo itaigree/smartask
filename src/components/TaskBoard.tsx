@@ -9,7 +9,7 @@ import { rulesCanRead, type CategorySignal, type RuleInput } from '../lib/catego
 import { inboxTasks, sortInbox, type SortProgress } from '../lib/recategorize.ts';
 import { categoryList, learnCategories } from '../lib/categories.ts';
 import {
-  answeredByCompleting, loadAnnounced, nextReminderAt, reminderLabel, reminderTime, rememberAnnounced, ringingTasks,
+  answeredByCompleting, isRinging, loadAnnounced, nextReminderAt, reminderLabel, reminderTime, rememberAnnounced, ringingTasks,
   saveAnnounced, unannounced,
 } from '../lib/reminders.ts';
 import { showReminder } from '../lib/notify.ts';
@@ -135,6 +135,12 @@ export default function TaskBoard({
   const [settling, setSettling] = useState<ReadonlyMap<string, { copy: Task; view: ViewId }>>(
     new Map(),
   );
+  /**
+   * Reminders just answered in the rows above the box, as they were. Their rows
+   * stay for the same moment, greyed out: otherwise the next reminder's "Got
+   * it", or the Add button, slides under the finger and a double tap hits it.
+   */
+  const [answered, setAnswered] = useState<ReadonlyMap<string, Task>>(new Map());
   const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const viewRef = useRef(view);
   viewRef.current = view;
@@ -343,12 +349,20 @@ export default function TaskBoard({
       settleTimer.current = null;
       shiftedAt.current = Date.now();
       setSettling(new Map());
+      setAnswered(new Map());
     }, SETTLE_MS);
   }, []);
   /** Was the list just rearranged under the user's finger? */
   const justShifted = () => Date.now() - shiftedAt.current < SHIFT_GUARD_MS;
   const settlingRef = useRef(settling);
   settlingRef.current = settling;
+  /**
+   * Any touch on the list or the reminder rows while something is settling
+   * restarts its wait, so nothing shifts under a finger that is about to tap.
+   */
+  const keepStill = () => {
+    if (settlingRef.current.size > 0 || answered.size > 0) holdSettling();
+  };
 
   const toggle = useCallback(
     async (task: Task) => {
@@ -391,7 +405,9 @@ export default function TaskBoard({
     [writeOp],
   );
 
-  const inbox = useMemo(() => (tasks ? inboxTasks(tasks) : []), [tasks]);
+  // Counted from the settling copies: the bar must not vanish, and pull the list
+  // up, under a finger that has just ticked the last task in Inbox.
+  const inbox = useMemo(() => (shown ? inboxTasks(shown) : []), [shown]);
 
   const allCategories = useMemo(
     () => categoryList(customCategories, tasks ?? []),
@@ -454,17 +470,26 @@ export default function TaskBoard({
       const failure = reminder
         ? `Could not set the reminder for “${live.title}”`
         : `Could not remove the reminder from “${live.title}”`;
+      if (isRinging(live, new Date())) {
+        setAnswered((current) => new Map(current).set(id, live));
+        holdSettling();
+      }
       try {
         await writeOp(live, { reminder }, failure);
       } catch {
         // writeOp put the task back and said why.
       }
     },
-    [writeOp],
+    [holdSettling, writeOp],
   );
 
   /** Reminders whose time has come, waiting for an answer. */
   const ringing = useMemo(() => (tasks && now ? ringingTasks(tasks, now) : []), [tasks, now]);
+  /** Their rows, with those just answered (or whose task was just ticked) still in place. */
+  const reminderRows = useMemo(
+    () => (shown && now ? ringingTasks(shown.map((t) => answered.get(t.id) ?? t), now) : []),
+    [shown, answered, now],
+  );
 
   // Wake the board the moment the next reminder comes due, rather than at the
   // next minute tick.
@@ -684,37 +709,50 @@ export default function TaskBoard({
         )}
       </header>
 
-      {ringing.length > 0 && now && (
-        <section className="reminders-due" aria-label="Reminders">
-          {ringing.map((task) => (
-            <div className="reminder-due" key={task.id} role="status">
-              <span className="reminder-due-text">
-                <span aria-hidden="true">🔔</span>{' '}
-                <strong dir="auto">{task.title}</strong>
-                <span className="reminder-due-when">
-                  {task.reminder ? reminderLabel(task.reminder, now) : ''}
+      {reminderRows.length > 0 && now && (
+        <section
+          className="reminders-due"
+          aria-label="Reminders"
+          onPointerDownCapture={keepStill}
+        >
+          {reminderRows.map((task) => {
+            const waiting = ringing.some((t) => t.id === task.id);
+            return (
+              <div
+                className={`reminder-due${waiting ? '' : ' answered'}`}
+                key={task.id}
+                role="status"
+              >
+                <span className="reminder-due-text">
+                  <span aria-hidden="true">🔔</span>{' '}
+                  <strong dir="auto">{task.title}</strong>
+                  <span className="reminder-due-when">
+                    <bdi>{task.reminder ? reminderLabel(task.reminder, now) : ''}</bdi>
+                  </span>
                 </span>
-              </span>
-              <span className="reminder-due-actions">
-                <button
-                  type="button"
-                  className="icon-button"
-                  onClick={() => setRemindingId(task.id)}
-                  aria-label={`Remind me later about ${task.title}`}
-                >
-                  Later
-                </button>
-                <button
-                  type="button"
-                  className="icon-button on"
-                  onClick={() => void changeReminder(task.id, null)}
-                  aria-label={`Got it: stop reminding about ${task.title}`}
-                >
-                  Got it
-                </button>
-              </span>
-            </div>
-          ))}
+                <span className="reminder-due-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    disabled={!waiting}
+                    onClick={() => !justShifted() && setRemindingId(task.id)}
+                    aria-label={`Remind me later about ${task.title}`}
+                  >
+                    Later
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button on"
+                    disabled={!waiting}
+                    onClick={() => !justShifted() && void changeReminder(task.id, null)}
+                    aria-label={`Got it: stop reminding about ${task.title}`}
+                  >
+                    Got it
+                  </button>
+                </span>
+              </div>
+            );
+          })}
         </section>
       )}
 
@@ -756,7 +794,13 @@ export default function TaskBoard({
             </span>
           )}
           {aiEnabled && !sorting && inbox.length > 0 && (
-            <button type="button" className="icon-button on" onClick={() => void sortWithAi()}>
+            <button
+              type="button"
+              className="icon-button on"
+              // Ticked a moment ago: the bar is still here, with nothing left to sort.
+              disabled={inboxTasks(tasks ?? []).length === 0}
+              onClick={() => void sortWithAi()}
+            >
               ✦ Sort with Gemini
             </button>
           )}
@@ -797,9 +841,7 @@ export default function TaskBoard({
       ) : result.groups.length === 0 ? (
         <p className="empty">{result.emptyMessage}</p>
       ) : (
-        // Any touch on the list while cards are settling restarts their wait,
-        // so the list never shifts under a finger that is about to tap.
-        <div onPointerDownCapture={() => settlingRef.current.size > 0 && holdSettling()}>
+        <div onPointerDownCapture={keepStill}>
           {result.groups.map((group) => (
             <section className="group" key={group.key}>
               <div className={`group-head${group.key === 'overdue' ? ' overdue' : ''}`}>
@@ -878,7 +920,10 @@ function CaptureNote({
   let tone = 'ok';
   const due = task.due ? (
     <>
-      , due <strong>{dueLabel(task.due, now ? daysUntilDue(task, now) : null)}</strong>
+      , due{' '}
+      <strong>
+        <bdi>{dueLabel(task.due, now ? daysUntilDue(task, now) : null)}</bdi>
+      </strong>
     </>
   ) : null;
 

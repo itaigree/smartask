@@ -28,7 +28,7 @@ through no third party. The published site does count visits, anonymously: see
 
 | You type | It sets |
 |---|---|
-| `today`, `tonight`, `tomorrow`, `friday`, `next monday`, `in 3 days`, `in 2 weeks`, `next week`, `next month` | Due date |
+| `today`, `tonight`, `tomorrow`, `friday`, `next monday`, `in 3 days`, `in 2 weeks`, `a week from friday`, `next week`, `friday next week`, `next month` | Due date |
 | `25/12`, `25/12/2027`, `2026-12-25`, `dec 25`, `3 march 2028` | Due date. A day and month with no year that has already passed means next year. |
 | `25.12` | Due date at the start, after `by` or `on`, or in Hebrew. After another English word it stays in the title (`python 3.12`). |
 | `עד 10/11`, `ב-10/11`, `ב10.11` | Due date — the Hebrew preposition leaves the title with it |
@@ -42,7 +42,9 @@ through no third party. The published site does count visits, anonymously: see
 | anything after ` // ` | Note |
 
 `friday` (or `this friday`) is the coming Friday — today, if it is Friday.
-`next friday` is the one a week after that.
+`next friday` is the one a week after that. `friday next week` is the Friday of
+the week that starts next Sunday. `two weeks from friday` counts from that day;
+with a count the parser cannot read (`a few weeks from friday`) it sets no date.
 
 The box is a single line, so a pasted line break becomes a space and does not
 start a note. Use ` // ` for that: `renew passport // last time it took 3 weeks`.

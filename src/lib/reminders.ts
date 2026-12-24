@@ -136,7 +136,12 @@ function dayOffset(date: Date, now: Date): number {
   return Math.round((to - from) / 86_400_000);
 }
 
-/** "Today 17:00", "Tomorrow 09:00", "Friday 09:00", "18 Nov 09:00" — the way a person says it. */
+/**
+ * "Today 17:00", "Tomorrow 09:00", "Friday 09:00", "18 Nov 09:00" — the way a person says it.
+ *
+ * In the phone's own language, so show it in a <bdi>: on its own, "1 בפבר׳ 2027
+ * 09:00" takes the page's direction and reads "1 09:00 2027 בפבר׳".
+ */
 export function reminderLabel(iso: string, now: Date, locale?: string): string {
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return '';
