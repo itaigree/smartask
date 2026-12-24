@@ -49,12 +49,14 @@ export default function Sheet({
     return () => {
       if (sheet.open) sheet.close();
       // Focus goes back to the control that opened the sheet. If the change
-      // re-drew its card in another group, that control is gone: use the new one.
+      // re-drew its card in another group, or answered its reminder, that control
+      // is gone or can't be used any more: go to the new one.
       setTimeout(() => {
         const active = document.activeElement;
-        if (active && active !== document.body) return;
+        const usable = (el: Element | null) => el instanceof HTMLElement && el.isConnected && !el.matches(':disabled');
+        if (active !== document.body && usable(active)) return;
         const target =
-          opener instanceof HTMLElement && opener.isConnected
+          opener instanceof HTMLElement && usable(opener)
             ? opener
             : document.querySelector<HTMLElement>(fallback.current);
         target?.focus();

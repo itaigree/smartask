@@ -187,7 +187,10 @@ const NAMED_DAY_AFTER = new RegExp(
   `^\\s*יום\\s+(?:הולדת|ההולדת|הורים|ההורים|נישואין|נישואים|האישה|המשפחה|הזיכרון|העצמאות|ראשון|שני|שלישי|רביעי|חמישי|שישי)${WE}`,
   'u',
 );
-const ENGLISH_DATE_LEAD_IN = /(?:^|\s)(?:on|by|due|before|until|till)\s+$/u;
+/** Not "by", which also introduces a measure: "hem the pants by 1.5 in". */
+const ENGLISH_DATE_LEAD_IN = /(?:^|\s)(?:on|due|before|until|till)\s+$/u;
+/** Something measured in inches: "test the site on 13.3 in laptop". */
+const SCREEN_AFTER = /^\s*in\s+(?:laptop|screen|monitor|tablet|display|tv|phone|macbook|ipad)s?(?![\p{L}\p{N}])/u;
 
 /** A clock time or a price, not a date: "at 9.05", "בשעה 9.30", "₪5.10". */
 const TIME_OR_MONEY_BEFORE = /(?:(?:^|\s)(?:at|@|בשעה|שעה)\s*|[₪$€£]\s*)$/u;
@@ -207,7 +210,10 @@ function isAmount(
   const after = text.slice(end);
   const word = WORD_UNIT_AFTER.exec(after)?.[1];
   if (!word || NAMED_DAY_AFTER.test(after)) return false;
+  if (separator === '.' && SCREEN_AFTER.test(after)) return true;
   if (ENGLISH_DATE_LEAD_IN.test(text.slice(0, start))) return false;
+  // A range or a fraction, whatever the month: "clothes 6/9 month", "5/7 day pass".
+  if (separator === '/' && /^(?:day|week|month|year)$/.test(word)) return day < month;
   // Inches come in any decimal and in eighths: "13.3 in laptop", "3/8 in bolt".
   if (separator === '.') return month === 5 || word === 'in';
   return day < month && (month <= 4 || (month === 8 && word === 'in'));
@@ -256,12 +262,26 @@ const COUNTS: Record<string, number> = {
 };
 /** "two weeks from", "3 days after", right before a day: counted from that day. */
 const OFFSET_BEFORE = new RegExp(
-  `(?<![\\p{L}\\p{N}_'’/.,:–-])(?:in\\s+)?(\\d{1,3}|${Object.keys(COUNTS).join('|')})\\s+(day|week|month)s?\\s+(?:from|after)\\s+$`,
+  `(?<![\\p{L}\\p{N}_'’/.,:–-])(?<!\\d\\s+(?:to|or)\\s+)(?:in\\s+)?(\\d{1,3}|${Object.keys(COUNTS).join('|')})\\s+(day|week|month)s?\\s+(?:from|after)\\s+$`,
   'u',
 );
-/** The same without a count this can read: "a few weeks from friday". */
+/**
+ * The same with a count this can't add: "a few weeks from friday", "2-3 weeks
+ * after", "3 business days from", "a year from". Tried when OFFSET_BEFORE fails.
+ */
 const VAGUE_OFFSET_BEFORE = new RegExp(
-  `${WS}(?:day|week|month|year)s?\\s+(?:from|after)\\s+(?:(?:this|next|the|on)\\s+)*$`,
+  `${WS}(?:few|couple(?:\\s+of)?|several|some|many|eleven|twelve|fifteen|twenty|thirty|dozen|\\d+(?:[.,/–-]\\d+)*|${Object.keys(COUNTS).join('|')})` +
+    '\\s+(?:(?:business|working|work|calendar)\\s+)?(?:day|week|month|year)s?\\s+(?:from|after)\\s+(?:(?:this|next|the|on)\\s+)*$',
+  'u',
+);
+/**
+ * What makes "a week from" or "3 days from" a rate or a length of time that starts
+ * on the day, not a count from it: "once a week from sunday", "2 liters a day
+ * from", "every 3 days from", "for 3 days from friday".
+ */
+const RATE_BEFORE = new RegExp(
+  '(?:^|\\s)(?:once|twice|thrice|for|every|each|per|all|\\d+\\s?x|[₪$€£]\\s?\\d[\\d.,]*|\\d[\\d.,]*\\s?[₪$€£]|' +
+    `(?:\\d[\\d.,/–-]*|${Object.keys(COUNTS).join('|')}|few|several)\\s+(?:times?|liters?|litres?|glasses|cups?|pills?|tablets?|drops?|hours?|hrs?|h|minutes?|mins?|min|pages?|chapters?|words|km|kms|miles?|steps|reps|sets|meals?|lessons?|class(?:es)?|sessions?|workouts?|nis|ils|shekels?|dollars?|euros?|usd|eur|mg|ml|kg|g))\\s+$`,
   'u',
 );
 /** "in 3 days from friday" counts from friday, not from today. */
@@ -305,9 +325,11 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
     [re(`${WS}day after tomorrow${WE}`), () => addDays(now, 2)],
     [re(`${WS}(?:today|tonight|this evening)${WE}`), () => addDays(now, 0)],
     [re(`${WS}(?:tomorrow|tmrw?|tmw)${WE}`), () => addDays(now, 1)],
-    // "two weeks from now". On its own, "now" is not a date.
-    [re(`${WS}now${WE}`), (m, text) =>
-      OFFSET_BEFORE.test(text.slice(0, m.index)) ? addDays(now, 0) : null],
+    // "two weeks from now". On its own "now" is not a date, nor is "from now on".
+    [re(`${WS}now${WE}(?!\\s+on\\s*(?:$|[,.;:!?]))`), (m, text) => {
+      const offset = OFFSET_BEFORE.exec(text.slice(0, m.index));
+      return offset && !startsOnTheDay(text, offset) ? addDays(now, 0) : null;
+    }],
 
     // Day/month with no year: 25/12, 25.12, ב-10/11. More specific than a
     // weekday, so "dentist monday 16/11" is the 16th; refused when it looks
@@ -376,6 +398,12 @@ const LEAD_IN =
 const DATE_LEAD_IN =
   /(?<=^|\s)(?:(?:by|on|due|before|until|till)\s+|(?:עד|לפני|בתאריך|ביום|לתאריך|תאריך)\s*(?:[הל]\s*[-־–—]?\s*)?|ו?[בלמה]\s*[-־–—]?\s*)$/u;
 
+/** Is "3 days from" / "a week from" the length or the rate of something that starts on that day? */
+function startsOnTheDay(text: string, count: RegExpExecArray): boolean {
+  // "plan the week from sunday" — but "the day after friday" is a count.
+  return RATE_BEFORE.test(text.slice(0, count.index)) || /^the\s.*from\s+$/u.test(count[0]);
+}
+
 interface DateMatch {
   due: string;
   start: number;
@@ -389,12 +417,16 @@ function matchDate(text: string, now: Date): DateMatch | null {
       if (!date || Number.isNaN(date.getTime())) continue;
       let start = m.index ?? 0;
       const end = start + m[0].length;
-      const offset = OFFSET_BEFORE.exec(text.slice(0, start));
-      if (offset) {
+      const before = text.slice(0, start);
+      const offset = OFFSET_BEFORE.exec(before);
+      const count = offset ?? VAGUE_OFFSET_BEFORE.exec(before);
+      if (count && startsOnTheDay(text, count)) {
+        start = before.replace(/from\s+$/u, '').length; // the day itself
+      } else if (offset) {
         const n = COUNTS[offset[1]] ?? Number(offset[1]);
         date = offset[2] === 'month' ? addMonths(date, n) : addDays(date, offset[2] === 'week' ? n * 7 : n);
         start = offset.index;
-      } else if (VAGUE_OFFSET_BEFORE.test(text.slice(0, start))) {
+      } else if (count) {
         continue; // some time after that day: better no date than that one
       }
       const leadIn = LEAD_IN.exec(text.slice(0, start));

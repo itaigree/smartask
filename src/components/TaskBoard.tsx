@@ -794,7 +794,13 @@ export default function TaskBoard({
             </span>
           )}
           {aiEnabled && !sorting && inbox.length > 0 && (
-            <button type="button" className="icon-button on" onClick={() => void sortWithAi()}>
+            <button
+              type="button"
+              className="icon-button on"
+              // Ticked a moment ago: the bar is still here, with nothing left to sort.
+              disabled={inboxTasks(tasks ?? []).length === 0}
+              onClick={() => void sortWithAi()}
+            >
               ✦ Sort with Gemini
             </button>
           )}

@@ -324,6 +324,8 @@ test('a date before "יום", "in" or "חבילה" is a date, unless the number 
   for (const input of [
     '1/2 יום חופש', 'לעבוד 1.5 יום', 'ב-1.5 יום', '1/2 חבילה חמאה', 'buy 1/2 in pipe',
     '3/8 in bolt', '13.3 in laptop', '3/4 day trip',
+    'hem the pants by 1.5 in', 'extend the deadline by 1/2 day', 'test the site on 13.3 in laptop',
+    'baby clothes 6/9 month', '5/7 day ski pass', '3/6 month checkup',
   ]) {
     const d = parseTask(input, NOW);
     assert.equal(d.due, null, input);
@@ -358,6 +360,39 @@ test('"two weeks from friday" counts from that day', () => {
     assert.equal(parseTask(input, NOW).title, input, input);
   }
   assert.equal(parseTask('do it now', NOW).due, null);
+});
+
+test('a rate or a length of time "from" a day starts on that day', () => {
+  for (const [input, days, title] of [
+    ['gym 3 times a week from sunday', 4, 'gym 3 times a week'],
+    ['rent a car for 3 days from friday', 2, 'rent a car for 3 days'],
+    ['take vitamin D once a day from tomorrow', 1, 'take vitamin D once a day'],
+    ['clean the filter every 3 days from sunday', 4, 'clean the filter every 3 days'],
+    ['swim 3x a week from sunday', 4, 'swim 3x a week'],
+    ['walk 5 km a day from tomorrow', 1, 'walk 5 km a day'],
+    ['plan the week from sunday', 4, 'plan the week'],
+    ['book 2 tickets a week from friday', 9, 'book 2 tickets'],
+  ] as const) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.due, iso(days), input);
+    assert.equal(d.title, title, input);
+  }
+  assert.equal(parseTask('pay 500 nis a month from 1/1', NOW).due, '2027-01-01');
+  for (const [input, days] of [
+    ['take antibiotics every day from tomorrow', 1],
+    ['walk the dog every day from sunday', 4],
+    ['remote work this week from friday', 2],
+  ] as const) {
+    assert.equal(parseTask(input, NOW).due, iso(days), input);
+  }
+  // "from now on" is no date, and neither is a count that can't be added.
+  for (const input of [
+    'call mom once a week from now on', 'drink 2 liters a day from now on', 'renew it 5 years from today',
+    'deliver 3 business days from friday', 'call 2 to 3 weeks from friday',
+  ]) {
+    assert.equal(parseTask(input, NOW).due, null, input);
+    assert.equal(parseTask(input, NOW).title, input, input);
+  }
 });
 
 test('a weekday with "next week" is that day of the week starting next Sunday', () => {
