@@ -95,6 +95,37 @@ function atHour(day: Date, hour: number): Date {
   return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hour);
 }
 
+/** The two reminder times that are counted from the day a task is due; null without a readable one. */
+function dueReminderTimes(due: string | null): { before: Date; morning: Date } | null {
+  const day = due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? new Date(`${due}T00:00:00`) : null;
+  if (!day || Number.isNaN(day.getTime())) return null;
+  return { before: atHour(addDays(day, -1), EVENING_HOUR), morning: atHour(day, MORNING_HOUR) };
+}
+
+/**
+ * Where a task's reminder goes when its due date moves, or null when it stays
+ * as it is. "The evening before it is due" and "The morning it is due" are
+ * stored as plain moments, so without this they would ring by the old date.
+ *
+ * Only a reminder still ahead, and only one that is exactly such a moment for
+ * the old date, follows the task: any other time was chosen for itself. It
+ * never moves to a moment already past, nor when the date is taken off.
+ */
+export function reminderAfterMove(
+  task: Pick<Task, 'reminder' | 'due'>,
+  due: string | null,
+  now: Date,
+): string | null {
+  const at = reminderTime(task);
+  const from = dueReminderTimes(task.due);
+  const to = dueReminderTimes(due);
+  if (at === null || at <= now.getTime() || !from || !to) return null;
+  const next = at === from.before.getTime() ? to.before
+    : at === from.morning.getTime() ? to.morning
+      : null;
+  return next && next.getTime() > now.getTime() && next.getTime() !== at ? next.toISOString() : null;
+}
+
 /**
  * The one-tap choices offered for a task. Only moments still ahead are
  * offered, and two choices never mean the same moment — a task due tomorrow
@@ -111,11 +142,11 @@ export function reminderPresets(now: Date, due: string | null): ReminderPreset[]
     { key: 'tomorrow', label: 'Tomorrow morning', at: atHour(addDays(now, 1), MORNING_HOUR) },
   ];
 
-  const dueDay = due && /^\d{4}-\d{2}-\d{2}$/.test(due) ? new Date(`${due}T00:00:00`) : null;
-  if (dueDay && !Number.isNaN(dueDay.getTime())) {
+  const fromDue = dueReminderTimes(due);
+  if (fromDue) {
     candidates.push(
-      { key: 'before', label: 'The evening before it is due', at: atHour(addDays(dueDay, -1), EVENING_HOUR) },
-      { key: 'due', label: 'The morning it is due', at: atHour(dueDay, MORNING_HOUR) },
+      { key: 'before', label: 'The evening before it is due', at: fromDue.before },
+      { key: 'due', label: 'The morning it is due', at: fromDue.morning },
     );
   }
 

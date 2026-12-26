@@ -13,6 +13,10 @@ import {
   saveAnnounced, unannounced,
 } from '../lib/reminders.ts';
 import { showReminder } from '../lib/notify.ts';
+import {
+  EDITS_KEY, editPatch, loadUnsavedEdits, storeUnsavedEdits,
+  type TaskEdits, type TaskField, type UnsavedEdits,
+} from '../lib/edit-task.ts';
 import CategoryPicker from './CategoryPicker.tsx';
 import ReminderPicker from './ReminderPicker.tsx';
 import { createThrottle } from '../lib/throttle.ts';
@@ -27,6 +31,7 @@ import { dueLabel } from './Chips.tsx';
 import QuickAdd from './QuickAdd.tsx';
 import { trackHeaderHeight } from './stickyHeader.ts';
 import TaskCard from './TaskCard.tsx';
+import TaskSheet from './TaskSheet.tsx';
 import ViewTabs from './ViewTabs.tsx';
 
 /** Coming back to the app re-reads Notion, but no more often than this. */
@@ -39,7 +44,7 @@ const RETURN_REFRESH_MIN_MS = 10_000;
 const SETTLE_MS = 2_000;
 
 /**
- * When settled cards finally move, the list shifts. A ✓ or ✕ tap landing this
+ * When settled cards finally move, the list shifts. A tap on ✓ or a title landing this
  * soon after was aimed at the old layout, so it is ignored rather than allowed
  * to hit whatever card slid under the finger.
  */
@@ -105,9 +110,11 @@ export default function TaskBoard({
   /**
    * A save failed, and which. Stays until dismissed — a later save that works
    * says nothing about the one that did not — except that a failed add clears
-   * once an add goes through.
+   * once an add goes through, and a failed edit (`edit`, the task's id) once
+   * those changes are saved or discarded.
    */
-  const [writeError, setWriteError] = useState<{ text: string; add: boolean } | null>(null);
+  const [writeError, setWriteError] =
+    useState<{ text: string; add: boolean; edit?: string } | null>(null);
   const [creating, setCreating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   /** What happened to the last capture — who filed it, and why if it fell back. */
@@ -123,6 +130,12 @@ export default function TaskBoard({
   const [editingId, setEditingId] = useState<string | null>(null);
   /** The id of the task whose reminder sheet is open — the id, for the same reason. */
   const [remindingId, setRemindingId] = useState<string | null>(null);
+  /**
+   * The task whose own sheet is open, and the field it was opened at. The task
+   * as it was then is only for when it is deleted elsewhere meanwhile: what was
+   * typed must not vanish with it.
+   */
+  const [opened, setOpened] = useState<{ task: Task; start: TaskField } | null>(null);
   const [sortNote, setSortNote] = useState<string | null>(null);
   /**
    * Tasks just ticked (or reopened), kept where they were for a moment instead
@@ -399,7 +412,6 @@ export default function TaskBoard({
 
   const remove = useCallback(
     async (task: Task) => {
-      if (justShifted()) return;
       try {
         await writeOp(task, null, `Could not delete “${task.title}”`);
       } catch {
@@ -465,6 +477,93 @@ export default function TaskBoard({
     },
     [allCategories, customCategories, onCustomCategoriesChange, writeOp],
   );
+
+  /**
+   * Changes to tasks that are not saved yet, by task id: being typed, being
+   * saved, or left by a save that failed. Also kept on the device, so they
+   * outlive the app closing.
+   */
+  const unsaved = useRef(new Map<string, UnsavedEdits>());
+  /** Tasks with a failed save among theirs: a later one going through does not cover what that one held. */
+  const failedEdits = useRef(new Set<string>());
+  /** False once the board has closed: ⏻ has then forgotten these, and a late save must not put them back. */
+  const boardOpen = useRef(true);
+  const keepEdits = useCallback((id: string, entry: UnsavedEdits | null) => {
+    if (!boardOpen.current) return;
+    if (entry) unsaved.current.set(id, entry);
+    else {
+      unsaved.current.delete(id);
+      failedEdits.current.delete(id);
+      setWriteError((current) => (current?.edit === id ? null : current));
+    }
+    storeUnsavedEdits(id, entry);
+  }, []);
+  useEffect(() => {
+    boardOpen.current = true;
+    unsaved.current = loadUnsavedEdits();
+    // Another open copy of the app was still saving these, and has finished.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== EDITS_KEY) return;
+      const left = loadUnsavedEdits();
+      for (const id of [...unsaved.current.keys()]) if (!left.has(id)) keepEdits(id, null);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      boardOpen.current = false;
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [keepEdits]);
+
+  const saveEdits = useCallback(
+    async (id: string, edits: TaskEdits) => {
+      setOpened(null);
+      const live = tasksRef.current?.find((t) => t.id === id);
+      const patch = live && editPatch(live, edits, new Date());
+      if (!patch) {
+        keepEdits(id, null);
+        return;
+      }
+      const entry = { task: live, edits };
+      keepEdits(id, entry);
+      try {
+        const saved = await writeOp(live, patch, '', { quiet: true });
+        // Unless the sheet was opened again meanwhile, and holds newer ones.
+        if (unsaved.current.get(id) !== entry) return;
+        if (failedEdits.current.has(id) && saved && editPatch(saved, edits, new Date())) return;
+        keepEdits(id, null);
+      } catch (e) {
+        failedEdits.current.add(id);
+        if (!unsaved.current.has(id)) keepEdits(id, entry);
+        setWriteError({
+          text: `Could not save your changes to “${live.title}”: ${describeError(e)} Your changes are kept.`,
+          add: false,
+          edit: id,
+        });
+      }
+    },
+    [writeOp, keepEdits],
+  );
+
+  // Changes found on the device when the app opened: the save may have gone
+  // through after all, and what the list already shows needs no word.
+  const checkedUnsaved = useRef(false);
+  useEffect(() => {
+    if (!tasks || !everLoaded.current || checkedUnsaved.current) return;
+    checkedUnsaved.current = true;
+    for (const [id, { task, edits }] of [...unsaved.current]) {
+      const live = tasks.find((t) => t.id === id);
+      const typed = edits.title !== undefined || edits.note !== undefined;
+      if (live ? !editPatch(live, edits, new Date()) : !typed) {
+        keepEdits(id, null);
+        continue;
+      }
+      setWriteError({
+        text: `The app closed before your changes to “${task.title}” were saved. They are kept.`,
+        add: false,
+        edit: id,
+      });
+    }
+  }, [tasks, keepEdits]);
 
   const reminding = remindingId ? byId.get(remindingId) ?? null : null;
 
@@ -706,6 +805,18 @@ export default function TaskBoard({
         {writeError && (
           <div className="banner" role="alert">
             <span>{writeError.text}</span>
+            {writeError.edit && (
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => {
+                  const kept = unsaved.current.get(writeError.edit!);
+                  if (kept) setOpened({ task: byId.get(kept.task.id) ?? kept.task, start: 'title' });
+                }}
+              >
+                Open
+              </button>
+            )}
             <button
               type="button"
               className="ghost-button"
@@ -865,11 +976,10 @@ export default function TaskBoard({
                     // and a tap reopens it.
                     task={settling.has(task.id) ? byId.get(task.id) ?? task : task}
                     now={now}
-                    localOnly={isLocal}
+                    onOpen={(t, start) => !justShifted() && setOpened({ task: t, start })}
                     onEditCategory={(t) => setEditingId(t.id)}
                     onEditReminder={(t) => setRemindingId(t.id)}
                     onToggle={toggle}
-                    onDelete={remove}
                   />
                 ))}
               </div>
@@ -886,6 +996,34 @@ export default function TaskBoard({
           onPick={(category) => void changeCategory(editing.id, category)}
           onRemove={removeCategory}
           onClose={() => setEditingId(null)}
+        />
+      )}
+
+      {opened && (
+        <TaskSheet
+          key={opened.task.id}
+          task={byId.get(opened.task.id) ?? opened.task}
+          gone={everLoaded.current && !byId.has(opened.task.id)}
+          start={opened.start}
+          unsaved={unsaved.current.get(opened.task.id)?.edits}
+          localOnly={isLocal}
+          onEdit={(edits) => {
+            const task = byId.get(opened.task.id) ?? opened.task;
+            const entry = editPatch(task, edits, new Date()) ? { task, edits } : null;
+            keepEdits(task.id, entry);
+          }}
+          onSave={(edits) => void saveEdits(opened.task.id, edits)}
+          onDelete={() => {
+            setOpened(null);
+            keepEdits(opened.task.id, null);
+            // The note under the box must not go on about a task that is gone.
+            setLastCapture((current) => (current?.task.id === opened.task.id ? null : current));
+            void remove(byId.get(opened.task.id) ?? opened.task);
+          }}
+          onClose={(discarded) => {
+            setOpened(null);
+            if (discarded) keepEdits(opened.task.id, null);
+          }}
         />
       )}
 

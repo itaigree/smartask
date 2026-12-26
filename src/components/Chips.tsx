@@ -59,9 +59,31 @@ export function CategoryChip({
   );
 }
 
-export function PriorityChip({ priority }: { priority: Priority }) {
+export function PriorityChip({
+  priority,
+  title,
+  onClick,
+}: {
+  priority: Priority;
+  /** The task's title, to tell one task's chip from another's by name; given with `onClick`. */
+  title?: string;
+  /** When given, the chip is a button that opens the task sheet. */
+  onClick?: () => void;
+}) {
   if (priority === 'Normal') return null;
-  return <span className={`chip priority ${priority}`}>{priority}</span>;
+  const className = `chip priority ${priority}`;
+  if (!onClick) return <span className={className}>{priority}</span>;
+  return (
+    <button
+      type="button"
+      className={`${className} editable`}
+      onClick={onClick}
+      aria-label={`Priority ${priority}: ${title}. Tap to change.`}
+    >
+      {priority}
+      <span className="chip-caret" aria-hidden="true">▾</span>
+    </button>
+  );
 }
 
 /**
@@ -87,12 +109,52 @@ export function dueLabel(due: string, daysAway: number | null): string {
   });
 }
 
-export function DueChip({ due, daysAway }: { due: string; daysAway: number | null }) {
+export function DueChip({
+  due,
+  daysAway,
+  title,
+  onClick,
+}: {
+  due: string;
+  daysAway: number | null;
+  /** The task's title, as for `PriorityChip`. */
+  title?: string;
+  /** When given, the chip is a button that opens the task sheet. */
+  onClick?: () => void;
+}) {
   const tone = daysAway === null ? '' : daysAway < 0 ? 'late' : daysAway <= 1 ? 'soon' : '';
+  const label = dueLabel(due, daysAway);
+  if (!onClick) {
+    return (
+      <span className={`chip due ${tone}`}>
+        <bdi>{label}</bdi>
+      </span>
+    );
+  }
   return (
-    <span className={`chip due ${tone}`}>
-      <bdi>{dueLabel(due, daysAway)}</bdi>
-    </span>
+    <button
+      type="button"
+      className={`chip due ${tone} editable`}
+      onClick={onClick}
+      aria-label={`Due ${label}: ${title}. Tap to change.`}
+    >
+      <bdi>{label}</bdi>
+      <span className="chip-caret" aria-hidden="true">▾</span>
+    </button>
+  );
+}
+
+/** In the due date's place on an open task without one. */
+export function AddDateChip({ title, onClick }: { title: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="chip due add editable"
+      onClick={onClick}
+      aria-label={`Add date: ${title}`}
+    >
+      Add date
+    </button>
   );
 }
 

@@ -19,16 +19,17 @@ export interface HistoryLike {
 
 export interface BackLayers {
   /**
-   * An overlay has opened; `close` closes it. Returns the function to call
-   * once it has closed, however that happened.
+   * An overlay has opened; `close` closes it, or returns false to stay open
+   * (the user chose to keep what they were typing). Returns the function to
+   * call once it has closed, however that happened.
    */
-  open(close: () => void): () => void;
+  open(close: () => unknown): () => void;
   /** The browser went back (a `popstate` event). */
   popped(): void;
 }
 
 export function createBackLayers(history: HistoryLike): BackLayers {
-  type Layer = { close: () => void; done: boolean; pushed: boolean };
+  type Layer = { close: () => unknown; done: boolean; pushed: boolean };
   const layers: Layer[] = [];
   /** Back steps this module took itself, whose popstate must not close anything. */
   let ownBacks = 0;
@@ -79,7 +80,11 @@ export function createBackLayers(history: HistoryLike): BackLayers {
       if (!layer) return;
       // Its entry is already gone: closing must not step back a second time.
       layer.done = true;
-      layer.close();
+      if (layer.close() !== false) return;
+      // Still open: it needs an entry again, for the next back.
+      layer.done = false;
+      layers.push(layer);
+      push(layer);
     },
   };
 }

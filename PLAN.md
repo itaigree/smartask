@@ -129,6 +129,34 @@ Later phases must not violate these:
 
 ## Status log
 
+**2026-12-26 — Fixes from a design critique of the board.**
+
+Ten findings, taken in the order of what they cost the user. No new view, no
+new colour except a border for the tick, and no change to what is stored.
+
+*A saved task could not be corrected.* The app rewrites the user's words on the
+way in, and only the category and the reminder could be fixed afterwards.
+`TaskSheet.tsx`, on the shared `Sheet.tsx`, now edits title, note, due date and
+priority together. It opens from the title and from the date and priority chips;
+Delete moved into it, so the bell has its corner to itself.
+
+- **The sheet holds only the fields the user touched** (`edit-task.ts`). The rest
+  follow the live task, so an edit made in Notion or in another window while the
+  sheet is open is shown, and not written back over. The save is one patch
+  through `writeOp`, queued behind any tick or sort on the same task.
+- **Typed text is never lost.** The sheet closes at once and the card shows the
+  change, as with the category; the edits stay in memory and on the device
+  (`smartask.edits.v1`) until the store confirms them. A failed save says so with
+  an Open button, and so does opening the app after it closed mid-edit. ⏻ forgets
+  them.
+- **Every way of closing goes through one question** when something is unsaved. A
+  back layer whose `close` returns false gets its history entry again.
+- **The category is left alone** when the title changes. Shorthand in the title
+  is not parsed there: what is written is what is saved.
+- **"The evening before" and "the morning it is due" follow the due date.** They
+  are stored as plain moments, so they are recognised by their time; the sheet
+  says whether the reminder moves or stays before anything is saved.
+
 **2026-11-17 — Bug hunt, second pass: the older code.**
 
 Gemini, voice, views, backup, settings and the connect form were re-read, and

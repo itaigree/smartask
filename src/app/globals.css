@@ -278,11 +278,9 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
   border-radius: var(--radius);
   padding: 12px 12px 11px;
   box-shadow: var(--shadow);
-  transition: opacity 120ms ease;
 }
 
-.card.busy { opacity: 0.5; }
-.card.done .card-title { text-decoration: line-through; color: var(--muted); }
+.card.done .card-open { text-decoration: line-through; color: var(--muted); }
 
 .check {
   flex: 0 0 auto;
@@ -312,11 +310,28 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
   overflow-wrap: anywhere;
 }
 
+/* The title opens the task. Its target covers the note too, and reaches up to
+   the card's edge, so there is a thumb's height to hit. */
+.card-text { position: relative; }
+.card-open {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.card-open::after { content: ""; position: absolute; inset: -12px 0 -3px; }
+.card-open:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--muted); }
+.card.done .card-open:hover { text-decoration-line: line-through underline; }
+
 .card-note {
   margin: 3px 0 0;
   font-size: 13px;
   color: var(--muted);
   overflow-wrap: anywhere;
+  white-space: pre-line; /* the sheet's note field takes line breaks */
 }
 
 .card-meta {
@@ -327,7 +342,18 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
   margin-top: 7px;
 }
 
-.card-actions { display: flex; gap: 2px; flex: 0 0 auto; }
+/* The bell, and ↗ on a task in Notion. Each is small to look at, with a target
+   of 44px around it; the gap keeps the two targets apart. */
+.card-actions { display: flex; gap: 20px; flex: 0 0 auto; }
+.card-actions .ghost-button { position: relative; }
+.card-actions .ghost-button::before {
+  content: "";
+  position: absolute;
+  inset: 50% auto auto 50%;
+  width: 44px;
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
 
 .ghost-button {
   background: transparent;
@@ -340,7 +366,6 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
 }
 
 .ghost-button:hover { background: var(--surface-2); color: var(--text); }
-.ghost-button.danger:hover { background: var(--danger-soft); color: var(--danger); }
 
 /* ---------------- chips ---------------- */
 
@@ -372,6 +397,8 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
 
 .chip.due.soon { background: var(--accent-soft); color: var(--accent); }
 .chip.due.late { background: var(--danger-soft); color: var(--danger); }
+/* An offer, not a fact about the task: an outline, with no fill. */
+button.chip.due.add { background: none; border-color: var(--border); }
 .chip.priority.Urgent { background: var(--danger-soft); color: var(--danger); }
 .chip.priority.High { color: var(--cat-Errands); }
 .chip.project, .chip.tag { gap: 1px; }
@@ -404,7 +431,6 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
 
 @media (prefers-reduced-motion: reduce) {
   .skeleton { animation: none; }
-  .card { transition: none; }
 }
 
 .banner {
@@ -879,6 +905,80 @@ button.chip.editable:hover { border-color: currentColor; }
   color: var(--text);
 }
 .option-time { color: var(--muted); font-size: 13px; white-space: nowrap; }
+
+/* ---------------- task sheet ---------------- */
+
+.task-form { display: flex; flex-direction: column; margin-top: 10px; }
+.sheet .panel-head + .note:not(.bad) { background: var(--accent-soft); }
+
+.task-form label,
+.task-form .field-label {
+  font-size: 13px;
+  font-weight: 650;
+  margin: 12px 0 5px;
+}
+
+.task-form textarea,
+.task-form input {
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg);
+  outline: none;
+}
+.task-form textarea {
+  field-sizing: content; /* TaskSheet.tsx does the same where this is not known */
+  max-height: 30vh;
+  resize: none;
+  overflow-wrap: anywhere;
+}
+.task-form textarea:focus,
+.task-form input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.task-form [aria-invalid] { border-color: var(--danger); }
+.task-form .note { margin-top: 8px; }
+
+/* Four choices side by side, the date's lined up with the priority's. */
+.pick-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.pick-row .option {
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 4px;
+  border-radius: 10px;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.pick-row .option.current { font-weight: 650; }
+.pick-row + input { margin-top: 8px; }
+@media (max-width: 340px) { .pick-row { grid-template-columns: repeat(2, 1fr); } }
+
+/* Stays in reach when a long title or a short screen makes the sheet scroll. */
+.task-form-actions {
+  position: sticky;
+  bottom: calc(-18px - env(safe-area-inset-bottom)); /* the sheet's own padding */
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 18px -16px calc(-18px - env(safe-area-inset-bottom));
+  padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
+  background: var(--surface);
+  border-top: 1px solid var(--border);
+}
+.task-form-actions .primary-button { margin: 0; min-width: 120px; }
+
+.delete-button {
+  min-height: 44px;
+  padding: 0 12px;
+  margin-left: -12px;
+  border: none;
+  border-radius: 10px;
+  background: none;
+  color: var(--danger);
+  font-size: 14.5px;
+}
+.delete-button:hover { background: var(--danger-soft); }
 
 .sheet-note {
   margin: 12px 0 0;

@@ -1,5 +1,6 @@
 import { clearGeminiConfig, loadGeminiConfig } from './config.ts';
 import { loadCustomCategories, saveCustomCategories } from './categories.ts';
+import { EDITS_KEY } from './edit-task.ts';
 import { ANNOUNCED_KEY } from './reminders.ts';
 
 /**
@@ -45,12 +46,14 @@ export function forgetQuestion(left: LeftBehind, keptTasks = false): string | nu
 
 /**
  * The text of a task that was still saving when the app closed (QuickAdd puts
- * it back in the box next time). It belongs to whoever is leaving: neither the
- * next person nor the other store should be offered it.
+ * it back in the box next time), and changes to saved tasks that were not saved
+ * yet. They belong to whoever is leaving: neither the next person nor the other
+ * store should be offered them.
  */
 export function forgetPendingDraft(): void {
   try {
     window.localStorage.removeItem('smartask.pending.v1');
+    window.localStorage.removeItem(EDITS_KEY);
   } catch {
     // Storage blocked: there is nothing saved to forget.
   }

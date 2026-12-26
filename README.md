@@ -78,7 +78,7 @@ goes to Inbox and the line under the box offers **Pick or create a category**.
   matched. `#home` on "pay the electricity bill" means the household project,
   so the task is still Finance.
 
-## Adding, ticking and deleting
+## Adding, ticking, correcting and deleting
 
 - **Add** saves the task. While it saves, the button says *Saving…* and the box
   is read-only, then it clears for the next task. If the save fails, the text is
@@ -89,8 +89,10 @@ goes to Inbox and the line under the box offers **Pick or create a category**.
 - **✓** completes a task. It stays where it is, struck through, until 2 seconds
   pass without a tap on the list, so a wrong tap can be undone by tapping ✓
   again. Then it moves to **Done**.
-- **✕** deletes, after asking. With Notion the page goes to Notion's trash; on
-  the phone it is gone for good.
+- **Tap the title** to correct a task, or its date or priority chip. See
+  [Correcting a task](#correcting-a-task).
+- **Delete** is at the bottom of that sheet, and asks first. With Notion the
+  page goes to Notion's trash; on the phone it is gone for good.
 
 After each add, a line under the box says who filed the task and where: Gemini,
 or the keyword rules — and if Gemini failed, why. The task is saved either way.
@@ -161,6 +163,30 @@ exactly like a wrong database id.
 Open the site, choose **Sync with Notion**, paste the token and the database
 link, and press **Connect**. On a phone, use **Add to Home Screen** (iPhone) or
 **Install app** (Android) to get an icon and a full-screen window.
+
+## Correcting a task
+
+Tap a task's title and a sheet opens with everything the capture box may have
+guessed wrong: the title, the note, the due date and the priority. The date and
+priority chips open the same sheet, and a task with no date has a quiet **Add
+date** in the chip's place. **Today**, **Tomorrow**, **Next week** and **No
+date** are one tap; the field under them takes any other day. A finished task
+can be corrected too, from **Done**.
+
+- **Save** sends only what you changed. The title is saved as you write it: here
+  `friday` or `!!` is just text. The category stays as it is, even if the new
+  title would suggest another; tap the category to change that.
+- **Closing with unsaved changes asks first**, however you close it: *cancel*,
+  back, Escape or a tap outside.
+- **If the save fails, your changes are kept.** The red line at the top says why,
+  and its **Open** brings the sheet back with what you typed. The same happens
+  if the app closes before the changes were saved.
+- **If the task changes somewhere else while the sheet is open** (in Notion, or
+  in another window), the fields you did not touch follow along. If it is
+  deleted there, the sheet says so and keeps your text on screen to copy.
+- **A reminder set for the evening before the due date, or the morning it is due,
+  moves with the date.** Any other reminder stays at its time. The sheet says
+  which before you save.
 
 ## Changing a task's category
 
@@ -367,7 +393,8 @@ src/
     AiSettings.tsx      Gemini key and model
     CategoryPicker.tsx  the sheet for moving a task or creating a category
     ReminderPicker.tsx  the sheet for setting, moving or removing a reminder
-    Sheet.tsx           the bottom sheet both of those open in
+    TaskSheet.tsx       the sheet for correcting or deleting a task
+    Sheet.tsx           the bottom sheet all three open in
     LocalBackup.tsx     back up and restore, phone-only mode
     TaskCard.tsx  ViewTabs.tsx  Chips.tsx  VoiceButton.tsx
     VisitCount.tsx      loads the visit counter, on the published site only
@@ -378,6 +405,7 @@ src/
     categories.ts       built-in and custom categories          (pure, tested)
     views.ts            focus scoring and grouping              (pure, tested)
     board-sync.ts       merges reads with saves still running   (pure, tested)
+    edit-task.ts        what the task sheet saves, and unsaved changes (tested)
     recategorize.ts     Sort with Gemini                        (tested)
     reminders.ts        reminder times, labels, calendar hand-off (pure, tested)
     notify.ts           notification permission and display
@@ -459,6 +487,9 @@ with no page access looks exactly like a wrong id.
   app caches reads for 20 seconds and clears that cache on every write.
 - **Deleting** moves the Notion page to the trash. Nothing is destroyed, and you
   can restore it from Notion.
+- **Correcting a title or note** saves it as plain text. If you gave it bold text
+  or links in Notion, saving that field here takes them off. A field you leave
+  alone is not sent.
 - **Syncing.** Everything you do in the app reaches Notion immediately — there
   is no schedule. Edits made *in Notion* reach the app whenever you switch back
   to it (at most once every 10 seconds), or when you tap ↻. Nothing is fetched
