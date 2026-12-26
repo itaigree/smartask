@@ -623,3 +623,257 @@ test('!high, !urgent and !low name the priority, as whole words of their own', (
   assert.deepEqual(read('pay rent !'), ['pay rent', 'High']);
   assert.deepEqual(read('pay rent !!'), ['pay rent', 'Urgent']);
 });
+
+/* ---- Hebrew date words ---- */
+
+test('Hebrew date words are read, and leave the title with the words that introduce them', () => {
+  // NOW is Wednesday 4 November 2026.
+  for (const [input, title, due] of [
+    ['לשלם חשבון היום', 'לשלם חשבון', '2026-11-04'],
+    ['להתקשר לאמא הערב', 'להתקשר לאמא', '2026-11-04'],
+    ['לסיים את הדוח עד הלילה', 'לסיים את הדוח', '2026-11-04'],
+    ['לסיים את הדוח עוד היום', 'לסיים את הדוח', '2026-11-04'],
+    ['לשלם חשבון מחר', 'לשלם חשבון', '2026-11-05'],
+    ['מחר בבוקר לקנות חלב', 'בבוקר לקנות חלב', '2026-11-05'],
+    ['להכין שיעורים למחר', 'להכין שיעורים', '2026-11-05'],
+    ['לסיים את הדוח עד מחר', 'לסיים את הדוח', '2026-11-05'],
+    ['לשלם חשבון מחרתיים', 'לשלם חשבון', '2026-11-06'],
+    ['פגישה עם דני יום ראשון', 'פגישה עם דני', '2026-11-08'],
+    ['פגישה עם דני ביום שני', 'פגישה עם דני', '2026-11-09'],
+    ['תור לרופא ביום שלישי הקרוב בשעה 9', 'תור לרופא בשעה 9', '2026-11-10'],
+    ['תור לרופא ביום רביעי הזה', 'תור לרופא', '2026-11-04'],
+    ['להגיש עבודה עד יום חמישי', 'להגיש עבודה', '2026-11-05'],
+    ['להגיש עבודה עד ליום חמישי', 'להגיש עבודה', '2026-11-05'],
+    ['לקנות יין לפני יום שישי', 'לקנות יין', '2026-11-06'],
+    ['להזמין שולחן ליום ששי', 'להזמין שולחן', '2026-11-06'],
+    ['לטייל ביום שבת', 'לטייל', '2026-11-07'],
+    ['לטייל בשבת בבוקר', 'לטייל בבוקר', '2026-11-07'],
+    ['לטייל בשבת הקרובה', 'לטייל', '2026-11-07'],
+    ['לקנות חלה לפני שבת', 'לקנות חלה', '2026-11-07'],
+    ['לחדש מנוי בעוד 3 ימים', 'לחדש מנוי', '2026-11-07'],
+    ['לחדש מנוי בעוד 14 יום', 'לחדש מנוי', '2026-11-18'],
+    ['לחדש מנוי בעוד יומיים', 'לחדש מנוי', '2026-11-06'],
+    ['לחדש מנוי בעוד שלושה ימים', 'לחדש מנוי', '2026-11-07'],
+    ['לחדש מנוי בעוד שבוע', 'לחדש מנוי', '2026-11-11'],
+    ['לחדש מנוי בעוד שבוע מהיום', 'לחדש מנוי', '2026-11-11'],
+    ['לחדש מנוי בעוד שבועיים', 'לחדש מנוי', '2026-11-18'],
+    ['לחדש מנוי בעוד ארבעה שבועות', 'לחדש מנוי', '2026-12-02'],
+    ['לחדש מנוי בעוד חודש', 'לחדש מנוי', '2026-12-04'],
+    ['לחדש מנוי בעוד חודשיים', 'לחדש מנוי', '2027-01-04'],
+    ['בעוד שבוע הפגישה עם דני', 'הפגישה עם דני', '2026-11-11'],
+    ['להתקשר לדני בשבוע הבא', 'להתקשר לדני', '2026-11-11'],
+    ['להתקשר לדני עד השבוע הבא', 'להתקשר לדני', '2026-11-11'],
+    ['לשלם חודש הבא', 'לשלם', '2026-12-04'],
+    ['פגישה ביום שלישי בשבוע הבא', 'פגישה', '2026-11-10'],
+    ['פגישה בשבוע הבא ביום ה׳ ב-9', 'פגישה ב-9', '2026-11-12'],
+    ['מסיבה 25 בדצמבר', 'מסיבה', '2026-12-25'],
+    ['מסיבה ב-25 בדצמבר', 'מסיבה', '2026-12-25'],
+    ['מסיבה ב25 בדצמבר 2027', 'מסיבה', '2027-12-25'],
+    ['מסיבה ה-3 במרץ', 'מסיבה', '2027-03-03'],
+    ['לשלם עד ה-1 לינואר', 'לשלם', '2027-01-01'],
+    ['להגיש עד ליום 25 בדצמבר', 'להגיש', '2026-12-25'],
+    ['לשלם 500 עד 25 בדצמבר', 'לשלם 500', '2026-12-25'],
+    ['לשלם 2000 ש״ח ב-1 בינואר', 'לשלם 2000 ש״ח', '2027-01-01'],
+    ['call דני ביום ראשון at 9', 'call דני at 9', '2026-11-08'],
+  ]) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.title, title, input);
+    assert.equal(d.due, due, input);
+  }
+});
+
+test('a Hebrew date word means what the English one does, on every day of the week, month and year', () => {
+  const same: Array<[string, string]> = [
+    ['היום', 'today'], ['הערב', 'this evening'], ['הלילה', 'tonight'], ['מחר', 'tomorrow'],
+    ['מחרתיים', 'day after tomorrow'],
+    ['ביום ראשון', 'on sunday'], ['יום שני', 'monday'], ['ליום שלישי', 'on tuesday'],
+    ['עד יום רביעי', 'by wednesday'], ['יום חמישי', 'thursday'], ['ביום שישי', 'on friday'],
+    ['בשבת', 'on saturday'], ['יום שבת', 'saturday'],
+    ['יום א׳', 'sunday'], ["ביום ב'", 'monday'], ['ביום ג’', 'tuesday'], ['יום ד׳', 'wednesday'],
+    ["ביום ה'", 'thursday'], ['יום ו׳', 'friday'], ['יום ש׳', 'saturday'],
+    ['ביום שלישי הקרוב', 'this coming tuesday'],
+    ['בשבוע הבא', 'next week'], ['שבוע הבא', 'next week'],
+    ['בחודש הבא', 'next month'], ['חודש הבא', 'next month'],
+    ['יום שישי בשבוע הבא', 'friday next week'], ['בשבוע הבא ביום ראשון', 'next week on sunday'],
+    ['בעוד יום', 'in a day'], ['בעוד יומיים', 'in 2 days'], ['בעוד עשרה ימים', 'in 10 days'],
+    ['בעוד 3 שבועות', 'in 3 weeks'], ['בעוד חודש', 'in a month'], ['בעוד שלושה חודשים', 'in 3 months'],
+    ['29 בפברואר', '29 feb'], ['31 בדצמבר', '31 dec'], ['1 בינואר', '1 jan'], ['ב-3 ביוני 2027', '3 june 2027'],
+    ['28 בדצמבר - 3 בינואר', '28 dec - 3 jan'], ['20-27 בדצמבר', '20-27 dec'],
+  ];
+  const starts = [
+    new Date(2026, 10, 1, 9), // a week from Sunday to Saturday
+    new Date(2026, 11, 26, 23, 59), // over a year's end
+    new Date(2027, 0, 28, 0, 1), // over a month's end, before a short month
+    new Date(2028, 1, 26, 9), // over a leap day
+  ];
+  for (const start of starts) {
+    for (let day = 0; day < 7; day++) {
+      const now = new Date(start.getFullYear(), start.getMonth(), start.getDate() + day, start.getHours(), start.getMinutes());
+      for (const [hebrew, english] of same) {
+        const at = `${hebrew} = ${english}, on ${toISODate(now)}`;
+        const d = parseTask(`לשלם ${hebrew}`, now);
+        assert.equal(d.due, parseTask(`pay ${english}`, now).due, at);
+        assert.notEqual(d.due, null, at);
+        assert.equal(d.title, 'לשלם', at);
+      }
+    }
+  }
+});
+
+test('Hebrew dates over a month\'s and a year\'s end', () => {
+  for (const [now, input, due] of [
+    [new Date(2026, 11, 31), 'לשלם מחר', '2027-01-01'],
+    [new Date(2026, 11, 31), 'לשלם ביום שלישי', '2027-01-05'],
+    [new Date(2026, 11, 31), 'לשלם ביום חמישי', '2026-12-31'],
+    [new Date(2026, 11, 31), 'לשלם 31 בדצמבר', '2026-12-31'],
+    [new Date(2027, 0, 1), 'לשלם 31 בדצמבר', '2027-12-31'],
+    [new Date(2027, 0, 31), 'לשלם בחודש הבא', '2027-02-28'],
+    [new Date(2027, 0, 31), 'לשלם בעוד חודש', '2027-02-28'],
+    [new Date(2027, 0, 31), 'לשלם בעוד שלושה חודשים', '2027-04-30'],
+    [new Date(2028, 1, 28), 'לשלם מחר', '2028-02-29'],
+    [new Date(2026, 10, 30), 'לשלם בעוד יומיים', '2026-12-02'],
+  ] as const) {
+    assert.equal(parseTask(input, now).due, due, `${input}, on ${toISODate(now)}`);
+  }
+  assert.equal(parseTask('לשלם 31 בפברואר', NOW).due, null, 'never rolled into March');
+});
+
+test('Hebrew that only looks like a date is left whole in the title', () => {
+  for (const input of [
+    // "The day", "the evening", "the night"
+    'לנוח כל היום', 'להכין את סדר היום לישיבה', 'היום הראשון ללימודים', 'להכין את ארוחת הערב',
+    'לבטל מנוי לישראל היום', 'לסיים במהלך היום', 'לנוח בסוף היום', 'לצלם בשעות הערב', 'להחליף מנורת הלילה',
+    'משמרת הלילה', 'לתכנן את היום', 'שיפור חיי היום יום', 'היום-יום שלי', 'לסכם מה עשיתי עד היום',
+    'לבדוק יתרה נכון להיום', 'להתכונן לפגישת מחר', 'להתכונן לפגישה של מחר', 'לחשוב על מחר', 'לא היום',
+    // A weekday's name is also "second", "third"...
+    'יום שני של החג', 'להכין תיק ליום ראשון ללימודים', 'טקס ביום ה\' באייר', 'יום ראשון בגן',
+    'ביום ראשון לחודש', 'ביום שלישי האחרון של החודש', 'מבצע יום שישי השחור', 'שיעור שלישי',
+    // Every week, or how often
+    'לשטוף רצפה כל יום שלישי', 'לשטוף רצפה בכל יום ג׳', 'לקחת כדור פעמיים ביום', 'חנות פתוחה בשבת',
+    // To sit, and Saturday as a part of something else
+    'לשבת עם דני', 'לקנות שעון שבת', 'לנקות בערב שבת', 'בשבת חתן להביא סוכריות',
+    // How long, not when
+    'לחכות עוד שבוע', 'לנוח עוד 3 ימים', 'לבדוק תוך שבוע', 'להתקשר בעוד שעתיים', 'לחדש בעוד שנה',
+    'בעוד יום ההולדת מתקרב',
+    // Which week or month, not when
+    'לתכנן את השבוע הבא', 'טיול בסוף שבוע הבא', 'לשלם בתחילת חודש הבא',
+    // A number and a month's name that is not one
+    'לתת 20 ליולי', 'לקנות 5 מרס', 'מתנה לדני, בן 5 במאי', 'לקום בשעה 5 במרץ', 'מסיבה 45 בדצמבר',
+    // Longer words, links and names
+    'למחרת לנקות', 'מחרוזת לאמא', 'היומן של דני', 'לבדוק מה שמחר מביא',
+    'לקרוא https://x.co.il/מחר/היום', 'לקרוא www.x.co.il/25-בדצמבר', 'לקרוא את "נתראה מחר"',
+    'ניפגש בחמישי', 'פגישה ביום ב',
+  ]) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.due, null, input);
+    assert.equal(d.title, input, input);
+  }
+});
+
+test('a Hebrew date is never half read', () => {
+  for (const input of [
+    // "הבא" is the coming Tuesday to some, and the one after to others.
+    'פגישה ביום שלישי הבא', 'פגישה יום ב׳ הבא', 'פגישה בשבת הבאה', 'פגישה ביום שלישי הבא ב-9.10',
+    'לכתוב סיכום ביום שלישי שעבר',
+    // Two days, or a stretch of them
+    'עבודה מהיום למחר', 'חופשה מיום ראשון ליום שלישי', 'חופשה מיום ראשון עד יום חמישי', "משמרת יום א'-ג'",
+    'משמרת ביום ראשון ושלישי', 'משמרת ביום ראשון, שלישי וחמישי', 'להתקשר היום או מחר',
+    'להתקשר היום בערב או מחר בבוקר', 'היום ומחר להתאמן', 'להתקשר בין היום למחר',
+    'חופשה מ-20 עד 27 בדצמבר', 'חופשה בין ה-20 ל-27 בדצמבר',
+    // Counted from a day, or not a count that can be added
+    'לשלם בעוד שבוע מיום ראשון', 'היום בעוד שבוע', 'פגישה בעוד שבועיים ביום ראשון', 'לשלוח יומיים לפני יום שישי',
+    'לשלוח שבוע אחרי 25 בדצמבר', 'לשלוח שבוע לפני 25/12', 'לשלם בעוד שבוע וחצי', 'לשלם בעוד יומיים שלושה',
+    'לשלם בעוד 3-4 ימים', 'לשלם בעוד שבוע-שבועיים', 'לשלם בעוד 10 ימי עסקים', 'לשלם בעוד כמה ימים',
+    // A day of that week or month, said in a way this does not read
+    'פגישה בשלישי בשבוע הבא', 'פגישה בשבוע הבא ברביעי', 'בשבוע הבא יש פגישה ביום שלישי',
+    'לשלם ב-10 בחודש הבא', 'לשלם בחודש הבא, ב-10',
+    // Moved to that day: when to do it is another matter.
+    'לדחות את הפגישה למחר', 'להעביר את התור ליום רביעי', 'להזיז את התור ליום שלישי בשבוע הבא',
+    // After that day, or not on it
+    'להתקשר אחרי יום ראשון', 'להתקשר לא לפני יום שני', 'מסיבה אחרי 25 בדצמבר',
+  ]) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.due, null, input);
+    assert.equal(d.title, input, input);
+  }
+});
+
+test('what only stands near a Hebrew date does not hide it', () => {
+  for (const [input, title, due] of [
+    ['לשלוח את סדר היום עד מחר', 'לשלוח את סדר היום', iso(1)],
+    ['לסדר היום את הארון', 'לסדר את הארון', iso(0)],
+    ['לסיים הכל היום', 'לסיים הכל', iso(0)],
+    ['היום יום הולדת לדני', 'יום הולדת לדני', iso(0)],
+    ['לעבוד 3 שעות היום', 'לעבוד 3 שעות', iso(0)],
+    ['להתקשר לרונית הערב', 'להתקשר לרונית', iso(0)],
+    ['לצאת הלילה', 'לצאת', iso(0)],
+    ['להגיש עד היום בחצות', 'להגיש בחצות', iso(0)],
+    ['לשבת עם דני מחר', 'לשבת עם דני', iso(1)],
+    ['לסיים פרק שני עד יום חמישי', 'לסיים פרק שני', iso(1)],
+    ['לדחות עד יום שלישי את ההחלטה', 'לדחות את ההחלטה', iso(6)],
+    ['להתקשר ביום שלישי אחרי הצהריים', 'להתקשר אחרי הצהריים', iso(6)],
+    ['לתכנן ביום שישי את השבוע הבא', 'לתכנן את השבוע הבא', iso(2)],
+    ['להזמין היום שולחן ליום שישי', 'להזמין שולחן ליום שישי', iso(0)],
+    ['להגיש דו"ח ומע״מ מחר', 'להגיש דו"ח ומע״מ', iso(1)],
+  ]) {
+    const d = parseTask(input, NOW);
+    assert.equal(d.title, title, input);
+    assert.equal(d.due, due, input);
+  }
+});
+
+test('a Hebrew word and a number in one task follow the order of the English rules', () => {
+  for (const [hebrew, english, title, due] of [
+    ['רופא ביום שלישי 29/12', 'dentist tuesday 29/12', 'רופא ביום שלישי', '2026-12-29'],
+    ['רופא ביום שלישי ה-29 בדצמבר', 'dentist tuesday 29 dec', 'רופא ביום שלישי', '2026-12-29'],
+    ['רופא מחר ב-9.30', 'dentist tomorrow at 9.30', 'רופא ב-9.30', iso(1)],
+    ['רופא מחר ב-9.10', 'dentist tomorrow at 9.10', 'רופא ב-9.10', iso(1)],
+    ['רופא בשבוע הבא 16/11', 'dentist next week 16/11', 'רופא בשבוע הבא', '2026-11-16'],
+    // A time on that day, unless the number names a day that is a Tuesday too.
+    ['רופא ביום שלישי ב-9.10', 'dentist tuesday at 9.10', 'רופא ב-9.10', iso(6)],
+    ['רופא ביום שלישי ב-10.11', 'dentist tuesday 10/11', 'רופא ביום שלישי', '2026-11-10'],
+  ]) {
+    const d = parseTask(hebrew, NOW);
+    assert.equal(d.title, title, hebrew);
+    assert.equal(d.due, due, hebrew);
+    assert.equal(parseTask(english, NOW).due, due, english);
+  }
+});
+
+test('Hebrew with vowel points and with every kind of geresh', () => {
+  for (const [input, title, due] of [
+    ['לְשַׁלֵּם חֶשְׁבּוֹן מָחָר', 'לְשַׁלֵּם חֶשְׁבּוֹן', iso(1)],
+    ['לָשֶׁבֶת עִם דָּנִי בְּיוֹם שְׁלִישִׁי בַּבֹּקֶר', 'לָשֶׁבֶת עִם דָּנִי בַּבֹּקֶר', iso(6)],
+    ['פְּגִישָׁה בְּ-10/11', 'פְּגִישָׁה', '2026-11-10'],
+    ['לָנוּחַ כָּל הַיּוֹם', 'לָנוּחַ כָּל הַיּוֹם', null],
+    ['תור לד״ר לוי יום ג׳ ב-9', 'תור לד״ר לוי ב-9', iso(6)],
+    ['תור לד"ר לוי יום ג\' ב-9', 'תור לד"ר לוי ב-9', iso(6)],
+    ['תור לד”ר לוי יום ג’ ב-9', 'תור לד”ר לוי ב-9', iso(6)],
+  ]) {
+    const d = parseTask(input!, NOW);
+    assert.equal(d.title, title, input!);
+    assert.equal(d.due, due, input!);
+  }
+  const d = parseTask('לקנות ספר #בָּיִת @קְנִיּוֹת מָחָר !!', NOW);
+  assert.deepEqual([d.title, d.due, d.project, d.tags, d.priority],
+    ['לקנות ספר', iso(1), 'בָּיִת', ['קְנִיּוֹת'], 'Urgent'], 'tags keep the points they were typed with');
+});
+
+test('Hebrew copied with invisible direction marks', () => {
+  const [RLM, LRM] = ['\u200f', '\u200e'];
+  assert.deepEqual([parseTask(`${RLM}לשלם מחר${RLM}`, NOW).title, parseTask(`${RLM}לשלם מחר${RLM}`, NOW).due],
+    [`${RLM}לשלם`, iso(1)]);
+  assert.equal(parseTask(`כל${RLM} היום`, NOW).due, null);
+  assert.match(parseTask(`${RLM}מחר${LRM}`, NOW).title, /מחר/, 'a title that can be seen');
+});
+
+test('a Hebrew date word in a project, a tag or the note is not the date', () => {
+  for (const [input, title] of [
+    ['לסיים #מחר', 'לסיים'], ['לסיים @היום', 'לסיים'], ['לסיים #יום-שלישי', 'לסיים'],
+    ['לסיים // לא דחוף, אפשר מחר', 'לסיים'],
+  ]) {
+    assert.equal(parseTask(input, NOW).due, null, input);
+    assert.equal(parseTask(input, NOW).title, title, input);
+  }
+  assert.equal(parseTask('מחר', NOW).title, 'מחר', 'a task that is only a date keeps it');
+});

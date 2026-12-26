@@ -314,10 +314,14 @@ const RATE_BEFORE = new RegExp(
 const NOT_FROM_WEEKDAY = `(?!\\s+(?:from|after)\\s+(?:(?:this|next)\\s+)?(?:${WEEKDAY_NAMES})${WE})`;
 
 type Builder = (m: RegExpExecArray, text: string) => Date | null;
+/** What to look for, the date it means, and the words before it that leave with it when they are not LEAD_IN. */
+type Matcher = [RegExp, Builder, RegExp?];
 
 /** Ordered date matchers. The first one that yields a real date wins. */
-function dateMatchers(now: Date): Array<[RegExp, Builder]> {
+function dateMatchers(now: Date): Matcher[] {
   const re = (source: string) => new RegExp(source, 'gu');
+  // Each group of Hebrew words stands right after the English one it matches.
+  const hebrew = hebrewMatchers(now);
   return [
     ...rangeMatchers(now),
 
@@ -348,6 +352,7 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       nextDayMonth(now, MONTHS[m[1]], Number(m[2]))],
     [re(`${NS}(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?(${MONTH_NAMES})\\.?${WE}`), (m) =>
       nextDayMonth(now, MONTHS[m[2]], Number(m[1]))],
+    ...hebrew.months,
 
     // Relative words for the next two days beat a bare day/month ("at 9.05 tomorrow").
     [re(`${WS}(?:the\\s+)?day after tomorrow${WE}`), () => addDays(now, 2)],
@@ -358,6 +363,7 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       const offset = OFFSET_BEFORE.exec(text.slice(0, m.index));
       return offset && !startsOnTheDay(text, offset) ? addDays(now, 0) : null;
     }],
+    ...hebrew.near,
 
     // Day/month with no year: 25/12, 25.12, ב-10/11. More specific than a
     // weekday, so "dentist monday 16/11" is the 16th; refused when it looks
@@ -368,7 +374,8 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       // The end of what was no range of days above: "python 3.10-3.12".
       if (JOINED_BEFORE.exec(text.slice(0, m.index))?.[1] === m[2]) return null;
       if (!plausibleDayMonth(text, m.index, m.index + m[0].length, m[2], day, month)) return null;
-      return nextDayMonth(now, month - 1, day);
+      const date = nextDayMonth(now, month - 1, day);
+      return date && isTimeOnWeekday(m, text, date) ? null : date;
     }],
 
     // "friday next week", "next week on monday": that day of the week that
@@ -390,6 +397,7 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       if (m[1] === 'week') return addDays(now, 7);
       return addMonths(startOfDay(now), 1);
     }],
+    ...hebrew.weeks,
 
     // "next friday" = the following occurrence plus a week.
     [re(`${WS}next (sun|mon|tue|tues|wed|weds|thu|thur|thurs|fri|sat)(?:day|nesday|rsday|urday)?${WE}`), (m) => {
@@ -403,6 +411,7 @@ function dateMatchers(now: Date): Array<[RegExp, Builder]> {
       const wd = WEEKDAY_ALIASES[m[1]];
       return wd === undefined ? null : addDays(now, daysUntilWeekday(now, wd));
     }],
+    ...hebrew.weekdays,
   ];
 }
 
@@ -435,14 +444,14 @@ function rangeDue(
  * 3 of "chapter 3 - 15/1" is no day. Tried before single dates, which would
  * take one end and leave the other in the title.
  */
-function rangeMatchers(now: Date): Array<[RegExp, Builder]> {
+function rangeMatchers(now: Date): Matcher[] {
   const re = (source: string) => new RegExp(source, 'gu');
   const TO = '\\s*[-–—־]\\s*';
   const DAY = '(\\d{1,2})(?:st|nd|rd|th)?';
   const FIRST = `${NS}(?<!\\p{N}[-–—־])`;
   const YEAR = '(?:,?\\s+(\\d{4}))?';
   const n = Number;
-  const month = (name: string) => MONTHS[name];
+  const month = (name: string) => MONTHS[name] ?? hebrewMonth(name);
 
   /** The year after a month-name range, when it is one and not an amount. */
   const named = (m: RegExpExecArray, text: string, first: [number, number], last: [number, number], raw?: string) => {
@@ -491,6 +500,11 @@ function rangeMatchers(now: Date): Array<[RegExp, Builder]> {
     // (not "team sync 10-11 dec 24", where the day comes after the month and 10-11 is a time)
     [re(`${FIRST}${DAY}[-–—־]${DAY}\\s+(?:of\\s+)?(${MONTH_NAMES})\\.?${YEAR}${WE}(?!\\s+\\d{1,2}(?:st|nd|rd|th)?(?![\\p{N}:]))`), (m, text) =>
       n(m[1]) < n(m[2]) ? named(m, text, [n(m[1]), month(m[3])], [n(m[2]), month(m[3])], m[4]) : null],
+    // 28 בדצמבר - 3 בינואר, 20-27 בדצמבר
+    [re(`${FIRST}(\\d{1,2})\\s+(${HEBREW_MONTH})${TO}(\\d{1,2})\\s+(${HEBREW_MONTH})${YEAR}${WE}`), (m, text) =>
+      named(m, text, [n(m[1]), month(m[2])], [n(m[3]), month(m[4])], m[5])],
+    [re(`${FIRST}(\\d{1,2})[-–—־](\\d{1,2})\\s+(${HEBREW_MONTH})${YEAR}${WE}`), (m, text) =>
+      n(m[1]) < n(m[2]) ? named(m, text, [n(m[1]), month(m[3])], [n(m[2]), month(m[3])], m[4]) : null],
   ];
 }
 
@@ -518,11 +532,11 @@ function yearFits(m: RegExpExecArray, text: string, year: number, now: Date): bo
 }
 
 const HEBREW_LEAD_IN =
-  '(?:(?:עד|לפני)\\s+(?:[בל]תאריך|[בל]?יום)|עד|לפני|[בל]?תאריך|[בל]?יום)\\s*(?:[הל]\\s*[-־–—]?\\s*)?|ו?[בלמה]\\s*[-־–—]?\\s*';
+  '(?:(?:עד|לפני)\\s+(?:[בל]תאריך|[בל]?יום)|עד|לפני|[בל]?תאריך|[בל]?יום)\\s*(?:[הל]\\s*[-־–—]?\\s*)?|ו?מה[-־–—]?|ו?[בלמה]\\s*[-־–—]?\\s*';
 
 /**
  * Words that introduce a date and should leave with it: "by 25/12", "(due
- * 25/12)", "עד 10/11", "ב-10/11", "ב10.11", "עד ה-15/11", "עד ליום 10/11".
+ * 25/12)", "עד 10/11", "ב-10/11", "ב10.11", "עד ה-15/11", "מה-10/11", "עד ליום 10/11".
  * Matched against the text just before the date, so a title that merely *ends*
  * in "on" keeps it.
  */
@@ -555,13 +569,14 @@ interface DateMatch {
 }
 
 function matchDate(text: string, now: Date): DateMatch | null {
-  for (const [re, build] of dateMatchers(now)) {
+  for (const [re, build, ownLeadIn] of dateMatchers(now)) {
     for (const m of text.matchAll(re)) {
       let date = build(m as RegExpExecArray, text);
       if (!date || Number.isNaN(date.getTime())) continue;
       let start = m.index ?? 0;
       const end = start + m[0].length;
       const before = text.slice(0, start);
+      if (HEBREW_OFFSET_BEFORE.test(before)) continue; // "שבוע לפני 25/12" is another day
       const offset = OFFSET_BEFORE.exec(before);
       const count = offset ?? VAGUE_OFFSET_BEFORE.exec(before);
       if (count && startsOnTheDay(text, count)) {
@@ -577,11 +592,307 @@ function matchDate(text: string, now: Date): DateMatch | null {
       // still useful, but cutting it would leave a scrap of the rest.
       if (joinedAfter(m[0], text.slice(end))) return { due: toISODate(date), start: end, end };
       const lead = text.slice(0, start);
-      const leadIn = (CLAUSE_ENDS.test(text.slice(end)) && LEAD_IN_AT_END.exec(lead)) || LEAD_IN.exec(lead);
+      const leadIn = (CLAUSE_ENDS.test(text.slice(end)) && LEAD_IN_AT_END.exec(lead)) || (ownLeadIn ?? LEAD_IN).exec(lead);
       return { due: toISODate(date), start: leadIn ? leadIn.index : start, end };
     }
   }
   return null;
+}
+
+/* ------------------------------------------------------------------ *
+ * Hebrew date words
+ *
+ * The rule of this file is harder to keep here. "היום" is "today" and also "the
+ * day", "יום שני" is Monday and also a second day, "לשבת" is "for Saturday" and
+ * also "to sit", and "in", "from" and "and" are glued to the word. So every
+ * phrase is looked at together with what stands around it, and one that may be
+ * something else, or half of something longer, is left whole in the title.
+ * ------------------------------------------------------------------ */
+
+const HEBREW_MONTHS: Record<string, number> = {
+  ינואר: 0, פברואר: 1, מרץ: 2, מרס: 2, אפריל: 3, מאי: 4, יוני: 5, יולי: 6, אוגוסט: 7,
+  ספטמבר: 8, אוקטובר: 9, נובמבר: 10, דצמבר: 11,
+};
+/** Also names or words of their own, so "לתת 3 יוני" is not enough to be a date. */
+const MONTHS_ALSO_WORDS = new Set(['מרס', 'מאי', 'יוני', 'יולי']);
+/** A month as it stands after its day: "25 בדצמבר", "ה-1 לינואר", "25 דצמבר". */
+const HEBREW_MONTH = `[בל]?(?:${Object.keys(HEBREW_MONTHS).join('|')})`;
+const hebrewMonth = (word: string): number => HEBREW_MONTHS[word.replace(/^[בל]/, '')];
+
+const HEBREW_WEEKDAYS: Record<string, number> = {
+  ראשון: 0, שני: 1, שלישי: 2, רביעי: 3, חמישי: 4, שישי: 5, ששי: 5, שבת: 6,
+  א: 0, ב: 1, ג: 2, ד: 3, ה: 4, ו: 5, ש: 6,
+};
+const HEBREW_COUNTS: Record<string, number> = {
+  שני: 2, שלושה: 3, שלוש: 3, ארבעה: 4, ארבע: 4, חמישה: 5, חמש: 5, שישה: 6, ששה: 6, שש: 6,
+  שבעה: 7, שבע: 7, שמונה: 8, תשעה: 9, תשע: 9, עשרה: 10, עשר: 10,
+};
+
+/** Space-separated words as one alternation. */
+const oneOf = (words: string) => `(?:${words.trim().split(/\s+/).join('|')})`;
+
+/**
+ * Start and end of a Hebrew word. Letters it is glued to make it another word
+ * (מהיום, שמחר, למחרת), and so does a hyphen on either side ("סדר-היום").
+ */
+const HS = "(?<![\\p{L}\\p{N}_'’/])(?<![\\p{L}\\p{N}][-–—־])";
+const HE = "(?![\\p{L}\\p{N}_/]|['’\"]\\p{L}|[-–—־]\\p{L})";
+/** The start of a word that only sets the scene for a date. */
+const BEFORE = '(?:^|[^\\p{L}\\p{N}])';
+
+/** Monday as "שני" or "ב'". (A geresh of any kind; `scanText` has already made one of them "'".) */
+const DAY_NAME = `(?:${oneOf('ראשון שני שלישי רביעי חמישי שישי ששי שבת')}|[א-וש]['’])`;
+const THIS_DAY = `(?:\\s+${oneOf('הקרוב הקרובה הזה הזו הזאת')})?`;
+const NEAR_DAY = '(?:היום|הערב|הלילה|מחרתיי?ם|מחר)';
+const FULL_DAY = `(?:${NEAR_DAY}|יום\\s+${DAY_NAME})`;
+/** "יום שלישי", "ביום ג'", "ליום שבת", "בשבת". Not "לשבת", to sit; "עד שבת" and "לפני שבת" are no verb. */
+const WEEKDAY = `(?:[בל]?יום\\s+(${DAY_NAME})|(?:ב|(?<=(?:עד|לפני)\\s+))(שבת))`;
+
+const COUNT_WORDS = Object.keys(HEBREW_COUNTS).join('|');
+/** "בעוד 3 ימים", "בעוד 14 יום", "בעוד שבועיים". Never "עוד שבוע", which is another week. */
+const COUNT = `בעוד\\s+(?:(\\d{1,3}|${COUNT_WORDS})\\s+${oneOf('ימים יום שבועות שבוע חודשים חודש')}` +
+  `|יומיי?ם|שבועיי?ם|חודשיים|${oneOf('יום שבוע חודש')}(?:\\s+אחד|(?<!יום)\\s+ימים)?)`;
+
+/** The words that leave with a Hebrew date word. LEAD_IN has more, for numbers: "לקבוע תאריך מחר" keeps its "תאריך". */
+const HEBREW_WORD_LEAD_IN = /(?<=^|[\s(])(?:עד|לפני|by|on|at|due|before|until|till)\s+$/u;
+
+/** Little words that make the day something other than when the task is due: "כל יום שלישי", "אחרי יום שני", "לא היום". */
+const NOT_AFTER = new RegExp(
+  `${BEFORE}(?:[ושבלמ]{0,2}(?:כל|כול)|[וש]?(?:מדי|מידי|של|על|את|עם|בין|לא|אלא|או|גם|לאחר|אחרי|לקראת|במקום|חוץ|בעוד)` +
+    `|[ושבהלמ]{0,2}(?:אותו|איזה|נכון|ערב|ליל|מוצאי|סוף|תחילת|התחלת|אמצע))\\s+$`,
+  'u',
+);
+/** The same with "עד" or "לפני" in between: "לא לפני יום שני". */
+const isOtherDay = (before: string) =>
+  NOT_AFTER.test(before) || NOT_AFTER.test(before.replace(/(?<![^\s(])(?:עד|לפני)\s+$/u, ''));
+/** A noun that takes the day as its own: "פגישת מחר" is tomorrow's meeting, and "פגישת" alone is half a word. */
+const NOUN_OF_DAY = new RegExp(
+  `${BEFORE}[ושבהלמכ]{0,2}${oneOf('פגישת ישיבת ארוחת ארוחות תפילת מסיבת הרצאת הופעת הצגת שיחת טיסת בדיקת רשימת משימת מנת אירועי שיעורי')}\\s+$`,
+  'u',
+);
+/** The same for "היום" as "the day": "סדר היום", "במשך היום", "בשעות היום", and the newspaper. */
+const NOUN_OF_THE_DAY = new RegExp(
+  `(?:${BEFORE}(?:[ושבהלמכ]{0,2}${oneOf('ישראל סדרי עצם משך מהלך אורך רוב חצי מרבית שארית יתרת שגרת מילת שאלת תמונת חיי חצות ראשית צהרי')}` +
+    `|[ושבהמכ]{0,2}סדר|(?<=\\p{L}[^\\p{L}]+)לסדר|(?<!(?:\\d|${COUNT_WORDS}|כמה|מספר)\\s+)[ושבהלמכ]{0,2}שעות|באור|בתום|בסיום)\\s+)$`,
+  'u',
+);
+/** The same for "the evening" and "the night". */
+const NOUN_OF_THE_NIGHT = new RegExp(
+  `${BEFORE}(?:[ושבהלמכ]{0,2}${oneOf('חדשות תוכנית תכנית תוכניות תורנות לימודי אנשי בגד בגדי קורס קו קווי אוטובוס רכבות מועדון שומר שומרי קרם ינשוף ינשופי')}` +
+    // Nouns with this ending belong to the next word ("משמרת הלילה"); verbs and names do not ("לצאת", "לרונית").
+    `|(?!ל${oneOf('תת רדת צאת שבת גשת לכת קחת דעת געת שאת')}\\s|[ושבהלמכ]{0,2}${oneOf('בת אחת שבת ענת עינת אסנת')}\\s)\\p{L}+(?<![וי])ת)\\s+$`,
+  'u',
+);
+const ORDINALS = 'הראשון הראשונה השני השנייה השלישי הרביעי החמישי השישי השביעי השמיני התשיעי העשירי האחרון האחרונה';
+/** "היום הראשון", "היום הזה", "היום שאחרי": a day, not today. */
+const THE_DAY_AFTER = new RegExp(
+  `^\\s+(?:${oneOf(`${ORDINALS} הזה ההוא הבא הקודם הגדול הארוך הקצר הפנוי החופשי המיוחד הנכון הלבן הכי הולדת שבו שלפני שאחרי שלאחר יומי יומית`)}${HE}|יום\\s*(?:$|\\p{P}))`,
+  'u',
+);
+/** After "עד היום", which is as often "so far": only a time makes it a deadline. */
+const TIME_AFTER = /^\s*,?\s*(?:ב?[-–—־]?\d|ב(?:בוקר|צהריי?ם|ערב|לילה|חצות|שעה)(?!\p{L})|אחרי?\s+ה?צ)/u;
+
+/** "יום ראשון ללימודים", "יום שני של החג", "יום ה' באייר": the first, second or fifth day of something. */
+const ORDINAL_AFTER = new RegExp(
+  `^\\s+(?:של(?!\\p{L})|[בלד]${oneOf('לימודים חופשה חופש חופשת חג חודש טיול כנס קורס סמינר סמסטר פסטיבל סדנה סדנת מסע מחנה שבעה צום רמדאן חנוכה פסח סוכות שבועות ראש חול מלחמה מחזור הריון דיאטה מילואים שנה שנת תחרות אליפות טורניר')}${HE}|ב${oneOf('תשרי חשוון חשון כסלו טבת שבט אדר ניסן אייר סיוון סיון תמוז אב אלול')}${HE}|חול\\s|ברציפות|ברצף)`,
+  'u',
+);
+/** "יום ראשון בגן": as likely the first day there. Only Sunday is also "first". */
+const FIRST_DAY_AT = new RegExp(`^\\s+ב(?:${oneOf('גן מעון כיתה תיכון אוניברסיטה עבודה תפקיד צבא')}|בית\\s+ה?ספר)${HE}`, 'u');
+/**
+ * Which one it is, in a way this can't tell: "הבא" is this Tuesday to some and
+ * the one after to others. And "יום שישי השחור" is a sale.
+ */
+const OTHER_DAY_AFTER = new RegExp(
+  `^\\s+(?:${oneOf(`${ORDINALS} הבא הבאה הקודם הקודמת השחור הגדול שעבר שעברה שחלף שבו שלפני שאחרי שלאחר אחד אחת אחרת חתן כלה פרשת`)}${HE}|אחר(?!\\s+ה)${HE}|ב?שבוע\\s)`,
+  'u',
+);
+/** Opening hours, not a day to do it on: "חנות פתוחה בשבת". */
+const OPEN_BEFORE = new RegExp(`${BEFORE}[הוש]{0,2}(?:פתוח|סגור)(?:ה|ים|ות)?\\s+$`, 'u');
+
+/** Moving something *to* a day: that day is what to change, not when: "לדחות את הפגישה ליום שלישי". */
+const MOVE_BEFORE = new RegExp(
+  `${BEFORE}[וש]?${oneOf('לדחות להעביר להזיז להקדים לשנות דחיית העברת הזזת הקדמת שינוי נדחה נדחתה נדחו הוקדם הוקדמה הוקדמו הועבר הועברה הועברו עבר עברה עברו')}${HE}`,
+  'u',
+);
+
+/** A time of that day, in between: "היום בערב או מחר בבוקר", "מיום ראשון ב-9 ליום שני". */
+const TIME_OF_DAY = `(?:\\s+(?:ב${oneOf('בוקר צהריים צהרים ערב לילה')}|(?:בשעה\\s+|ב[-־]?)?\\d{1,2}(?:[:.]\\d{2})?))?`;
+/** Joined to another day by a hyphen, "or", "and" or "until": a stretch of days or a choice, not one day. */
+const JOINED_TO_NEXT = new RegExp(
+  `^${TIME_OF_DAY}(?:(?:[-–—־]|\\s+(?:או|ו?עד|וגם)\\s+|\\s+ו[-־]?)[בלה]?[-־]?(?:יום\\s+)?(?:${DAY_NAME}|${NEAR_DAY})${HE}` +
+    `|\\s+[-–—־/]\\s*[בל]?${FULL_DAY}${HE}|\\s+(?:או\\s+[בלה]?(?:זה|שבוע|חודש|עוד)|ו[בלה]?(?:שבוע|חודש))(?!\\p{L}))`,
+  'u',
+);
+const JOINED_TO_LAST = new RegExp(
+  `(?:${FULL_DAY}|${BEFORE}(?:מ|ימים\\s+)${DAY_NAME})${TIME_OF_DAY}(?:\\s*[-–—־/]\\s*|\\s+ו?עד\\s+)$`,
+  'u',
+);
+/** "ביום ראשון, שלישי וחמישי" */
+const LIST_AFTER = new RegExp(`^\\s*,\\s*[בו]?${DAY_NAME}\\s*(?:,|ו)`, 'u');
+/** The "from" of "מיום ראשון ליום שלישי" and "בין היום למחר". */
+const FROM_BEFORE = new RegExp(`${BEFORE}(?:מ|בין\\s+)(?:${FULL_DAY}|${DAY_NAME})${TIME_OF_DAY}\\s+$`, 'u');
+
+/** "היום בעוד שבוע": counted from that day. */
+const COUNT_AFTER = new RegExp(`^\\s*,?\\s*${COUNT}${HE}`, 'u');
+const DAY_RIGHT_BEFORE = new RegExp(`${FULL_DAY}\\s*,?\\s*$`, 'u');
+/** "יומיים לפני יום שישי", "שבוע אחרי 25/12", "בעוד שבוע מ-10/11": some other day than the one named. */
+const HEBREW_OFFSET_BEFORE = new RegExp(
+  `(?:${BEFORE}${oneOf('יום יומיים ימים שבוע שבועיים שבועות חודש חודשיים חודשים שעה שעתיים שעות דקות רגע קצת ערב לילה בוקר')}(?:\\s+אחד)?\\s+(?:לפני|אחרי)` +
+    `|${COUNT}\\s+(?:מ|אחרי|לפני|לאחר))\\s*(?:[הל]?[-־–—]?\\s*)?$`,
+  'u',
+);
+/** What makes a count longer or vaguer: "בעוד שבוע וחצי", "בעוד יומיים שלושה", "בעוד שבוע-שבועיים". */
+const COUNT_GOES_ON = new RegExp(
+  `^(?:(?:[-–—־]|\\s+(?:או|עד)\\s+|\\s+ו[-־]?)(?:\\d|(?:חצי|רבע|עוד|${COUNT_WORDS}|יומיי?ם|שבועיי?ם|חודשיים|שבוע|חודש|יום)(?!\\p{L}))` +
+    `|\\s+(?:(?:${COUNT_WORDS}|יומיי?ם|שבועיי?ם|חודשיים|שבוע|חודש)(?!\\p{L})|הבאה?(?!\\p{L})|מ[-־]?\\d|מ?${HEBREW_MONTH}(?!\\p{L}))` +
+    `|\\s*,?\\s*[במל]?[-־]?${FULL_DAY}${HE})`,
+  'u',
+);
+/** "בעוד יום ההולדת מתקרב": here "בעוד" is "while". */
+const WHILE_THE_DAY = new RegExp(`^\\s+(?:ה\\p{L}|הולדת|${DAY_NAME})`, 'u');
+
+const NEXT_WEEK = 'שבוע\\s+הבא';
+/** "דבר ראשון בשבוע הבא", "שלישי בשבוע הבא", "בשבוע הבא ברביעי": which day of it is said in a way this does not read. */
+const DAY_OF_WEEK_BEFORE = new RegExp(`(?:^|[^\\p{L}])ב?${DAY_NAME}\\s*,?\\s*$`, 'u');
+const DAY_OF_WEEK_AFTER = new RegExp(`^\\s*,?\\s*ב[-־]?${DAY_NAME}${HE}`, 'u');
+/** The same for a day of next month: "ב-10 בחודש הבא", "בחודש הבא, ב-10". */
+const DAY_OF_MONTH_BEFORE = /\d\s*$/u;
+const DAY_OF_MONTH_AFTER = /^\s*,?\s*[בה]\s*[-–—־]?\s*\d{1,2}(?![\d:.])/u;
+
+/** A number that is no day of the month ("בן 5 במאי"), or only the last one of several ("מ-20 עד 27 בדצמבר"). */
+const NO_DAY_BEFORE = new RegExp(`${BEFORE}[ושבהלמ]?${oneOf("בן בת גיל כיתה פרק מספר מס'")}\\s+$`, 'u');
+const DAY_NUMBER = '(?<![\\d.,:])(?:[12]?\\d|3[01])';
+const OTHER_DAY_BEFORE = new RegExp(
+  `(?:${DAY_NUMBER}(?:[-–—־]|\\s+(?:ו?עד|או)\\s+(?:ה[-־–—]?)?|\\s+ו[-־–—]?)|(?:מה?[-־–—]?|בין\\s+(?:ה[-־–—]?)?)${DAY_NUMBER}\\s+ל[-־–—]?)$`,
+  'u',
+);
+
+/** Somewhere in the quotes of a name: 'לקרוא את "נתראה מחר"'. Not when the whole task is in quotes. */
+const IN_NAME_BEFORE = /\S\s+["“”„][^"“”„]*$/u;
+const IN_NAME_AFTER = /^[^"“”„]*["“”„](?!\p{L})/u;
+
+/** Does the text end with a day, and `how` it leads on? Not the "היום" of "לשלוח את סדר היום עד מחר". */
+function isDayBefore(before: string, how = DAY_RIGHT_BEFORE): boolean {
+  const day = how.exec(before);
+  return day !== null && !NOUN_OF_THE_DAY.test(before.slice(0, day.index));
+}
+
+/** Is this Hebrew phrase, from `start` to `end`, a date of its own? */
+function standsAlone(text: string, start: number, end: number): boolean {
+  const before = text.slice(0, start);
+  const after = text.slice(end);
+  if (isOtherDay(before) || NOUN_OF_DAY.test(before)) return false;
+  if (isDayBefore(before, JOINED_TO_LAST) || JOINED_TO_NEXT.test(after) || COUNT_AFTER.test(after)) return false;
+  // "to" a day: the end of a stretch of days, or where something is moved. "עד ליום" is a deadline.
+  if (text[start] === 'ל' && !/עד\s+$/.test(before) && (FROM_BEFORE.test(before) || MOVE_BEFORE.test(before))) return false;
+  return !(/["“”„]$/.test(before) && /^["“”„]/.test(after)) && !(IN_NAME_BEFORE.test(before) && IN_NAME_AFTER.test(after));
+}
+
+/** The weekday of a WEEKDAY match: its first group, or the "שבת" of its second. */
+function hebrewWeekday(m: RegExpExecArray): number {
+  return HEBREW_WEEKDAYS[(m[1] ?? m[2]).replace(/['’]$/, '')];
+}
+
+/** Hebrew date words, in the groups the English rules are ordered in. */
+function hebrewMatchers(now: Date): Record<'months' | 'near' | 'weeks' | 'weekdays', Matcher[]> {
+  const today = startOfDay(now);
+  /** A phrase that has to stand alone. */
+  const phrase = (
+    source: string,
+    build: (m: RegExpExecArray, before: string, after: string, text: string) => Date | null,
+  ): Matcher => [
+    new RegExp(`${HS}${source}${HE}`, 'gu'),
+    (m, text) => {
+      const end = m.index + m[0].length;
+      return standsAlone(text, m.index, end) ? build(m, text.slice(0, m.index), text.slice(end), text) : null;
+    },
+    HEBREW_WORD_LEAD_IN,
+  ];
+  const isWeekday = (before: string, after: string, weekday: number) => !(
+    ORDINAL_AFTER.test(after) || OTHER_DAY_AFTER.test(after) || LIST_AFTER.test(after)
+    || OPEN_BEFORE.test(before) || (weekday === 0 && FIRST_DAY_AT.test(after))
+  );
+  const ofNextWeek = (weekday: number) => addDays(now, 7 - now.getDay() + weekday);
+
+  /** The day of "25 בדצמבר" when it is one: see NO_DAY_BEFORE and MONTHS_ALSO_WORDS. */
+  const dayOfMonth = (m: RegExpExecArray, text: string): boolean => {
+    const before = text.slice(0, m.index);
+    if (TIME_BEFORE.test(before) || NO_DAY_BEFORE.test(before) || OTHER_DAY_BEFORE.test(before)
+      || isOtherDay(before.replace(/[הבל]?[-–—־]?$/u, ''))) return false;
+    if (m[2].startsWith('ב') || DATE_LEAD_IN.test(before)) return true;
+    return !m[2].startsWith('ל') && !MONTHS_ALSO_WORDS.has(m[2]);
+  };
+
+  return {
+    // "25 בדצמבר 2027", "ה-3 במרץ"
+    months: [
+      [new RegExp(`${NS}(\\d{1,2})\\s+(${HEBREW_MONTH}),?\\s+(\\d{4})${NE}`, 'gu'), (m, text) =>
+        yearFits(m, text, Number(m[3]), now) && dayOfMonth(m, text)
+          ? makeDate(Number(m[3]), hebrewMonth(m[2]), Number(m[1]))
+          : null],
+      [new RegExp(`${NS}(\\d{1,2})\\s+(${HEBREW_MONTH})${WE}`, 'gu'), (m, text) =>
+        dayOfMonth(m, text) ? nextDayMonth(now, hebrewMonth(m[2]), Number(m[1])) : null],
+    ],
+
+    near: [
+      phrase('ל?מחרתיי?ם', () => addDays(now, 2)),
+      // "עוד היום" is "by today yet"; alone, the "עוד" would say "more".
+      phrase('(?:(?:עוד|כבר)\\s+)?ל?(היום|הערב|הלילה)', (m, before, after) => {
+        if (THE_DAY_AFTER.test(after) || NOUN_OF_THE_DAY.test(before)) return null;
+        if (m[1] !== 'היום') return NOUN_OF_THE_NIGHT.test(before) ? null : today;
+        return /עד\s+$/.test(before) && !TIME_AFTER.test(after) ? null : today;
+      }),
+      phrase('(?:כבר\\s+)?(?:[בל]יום\\s+|ל)?מחר', () => addDays(now, 1)),
+    ],
+
+    weeks: [
+      // "יום שלישי בשבוע הבא", "בשבוע הבא ביום ג'"
+      phrase(`${WEEKDAY}\\s*,?\\s+(?:של\\s+ה|ב)?${NEXT_WEEK}`, (m) => ofNextWeek(hebrewWeekday(m))),
+      phrase(`ב?${NEXT_WEEK}\\s*,?\\s+${WEEKDAY}`, (m) => ofNextWeek(hebrewWeekday(m))),
+      // "בשבוע הבא פגישה ביום שלישי" is that Tuesday, and only one of the two could be cut: both stay.
+      phrase(`(?:ב|(?<=עד\\s+)ה)?${NEXT_WEEK}`, (m, before, after, text) =>
+        DAY_OF_WEEK_BEFORE.test(before) || DAY_OF_WEEK_AFTER.test(after) || WEEKDAY_ANYWHERE.test(text)
+          ? null
+          : addDays(now, 7)),
+      phrase('(?:ב|(?<=עד\\s+)ה)?חודש\\s+הבא', (m, before, after, text) =>
+        DAY_OF_MONTH_BEFORE.test(before) || DAY_OF_MONTH_AFTER.test(after) || WEEKDAY_ANYWHERE.test(text)
+          ? null
+          : addMonths(today, 1)),
+      // "בעוד שבועיים", "בעוד 3 ימים", "בעוד שבוע מהיום"
+      phrase(`${COUNT}(?:\\s+מהיום)?`, (m, before, after, text) => {
+        if (WEEKDAY_ANYWHERE.test(text) || isDayBefore(before) || COUNT_GOES_ON.test(after)) return null;
+        if (/^בעוד\s+יום$/.test(m[0]) && WHILE_THE_DAY.test(after)) return null;
+        const n = m[1] ? HEBREW_COUNTS[m[1]] ?? Number(m[1]) : /יומיי?ם|שבועיי?ם|חודשיים/.test(m[0]) ? 2 : 1;
+        if (/חודש/.test(m[0])) return addMonths(today, n);
+        return addDays(now, /שבוע/.test(m[0]) ? n * 7 : n);
+      }),
+    ],
+
+    weekdays: [
+      phrase(`${WEEKDAY}${THIS_DAY}`, (m, before, after, text) => {
+        const weekday = hebrewWeekday(m);
+        // "ביום שני השבוע", said on a Wednesday, is gone.
+        if (/^\s+השבוע(?!\p{L})/u.test(after) && weekday < now.getDay()) return null;
+        return isWeekday(before, after, weekday) && !LATER_WEEK_ANYWHERE.test(text)
+          ? addDays(now, daysUntilWeekday(now, weekday))
+          : null;
+      }),
+    ],
+  };
+}
+
+const WEEKDAY_ANYWHERE = new RegExp(`${HS}${WEEKDAY}`, 'u');
+const LATER_WEEK_ANYWHERE = new RegExp(`${HS}(?:ב?${oneOf('שבוע חודש')}\\s+הבא|${COUNT})${HE}`, 'u');
+
+/** The weekday that "ביום שלישי ב-9.10" names right before a number, for `isTimeOnWeekday`. */
+const WEEKDAY_BEFORE = new RegExp(`${HS}${WEEKDAY}(?:\\s+ה\\p{L}+)?\\s*,?\\s*(?:בשעה\\s*)?ב?\\s*[-–—־]?\\s*$`, 'u');
+
+/** "ביום שלישי ב-9.10" is ten past nine on Tuesday, unless the ninth of October is a Tuesday. */
+function isTimeOnWeekday(m: RegExpExecArray, text: string, date: Date): boolean {
+  if (m[2] !== '.' || m[3].length !== 2 || Number(m[1]) > 23) return false;
+  const said = WEEKDAY_BEFORE.exec(text.slice(0, m.index));
+  return said !== null && hebrewWeekday(said) !== date.getDay();
 }
 
 /* ------------------------------------------------------------------ *
@@ -685,9 +996,12 @@ function blank(text: string, spans: Span[], filler = ' '): string {
  */
 const OPAQUE = '\uFFFF';
 
+const DIRECTION_MARK = /[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/;
+
 /**
  * The text as the matchers see it: lowercased, and with Hebrew gershayim and
- * geresh as the plain quotes phone keyboards usually type (ק״ג = ק"ג) — every
+ * geresh as the plain quotes phone keyboards usually type (ק״ג = ק"ג), and the
+ * invisible direction marks that come with copied Hebrew as spaces — every
  * character mapped to exactly one, so indexes still line up with the original.
  */
 function scanText(text: string): string {
@@ -696,10 +1010,31 @@ function scanText(text: string): string {
     .map((c) => {
       if (c === '״') return '"';
       if (c === '׳') return "'";
+      if (DIRECTION_MARK.test(c)) return ' ';
       const lower = c.toLowerCase();
       return lower.length === 1 ? lower : c;
     })
     .join('');
+}
+
+/** Hebrew vowel points and cantillation marks; not the maqaf, which joins two words. */
+const NIQQUD = /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7]/;
+
+/**
+ * The text without its Hebrew vowel points, so "מָחָר" is read as "מחר", and for
+ * every index into it (its length included) the index in the original. Cutting
+ * by those takes a letter's points with it and leaves all others as they were.
+ */
+function withoutNiqqud(text: string): { bare: string; at: number[] } {
+  let bare = '';
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    if (NIQQUD.test(text[i])) continue;
+    bare += text[i];
+    at.push(i);
+  }
+  at.push(text.length);
+  return { bare, at };
 }
 
 /** Remove spans from `text`, merging any that overlap or touch first. */
@@ -717,6 +1052,9 @@ function cutSpans(text: string, spans: Span[]): string {
   return out;
 }
 
+/** Not only invisible marks: "מחר", copied with one on each side, is all date and still needs a title. */
+const SHOWS_SOMETHING = /[^\s\p{Cf}]/u;
+
 /** Tidy what is left once tokens and the date are gone. */
 function tidyTitle(raw: string): string {
   return raw
@@ -725,6 +1063,7 @@ function tidyTitle(raw: string): string {
     .replace(/\s+([,;:.!?]+)(?=\s|$)/g, '$1') // "call bank , please", but not "to .env"
     .replace(/^[\s,;:\-–—־]+/, '')
     .replace(/[\s,;:\-–—־]+$/, '')
+    .replace(/(?:\s+[\u061C\u200E\u200F]+)+$/, '') // a direction mark that stood after the date
     .replace(/^(?:and|then|also)\s+/i, '')
     .trim();
 }
@@ -746,17 +1085,20 @@ const TOKEN = '((?:[\\wÀ-ɏ֐-׿-]|(?<=[֐-׿])["\'](?=[֐-׿]))+)';
  * Parse free text into a task draft.
  *
  * Syntax: `#project` sets the project, `@tag` adds a tag, `!`/`!!`/`!low` set priority,
- * dates are recognised in plain English and in numeric form, and anything after
- * a newline (or ` // `) becomes the note.
+ * dates are recognised in plain English, in common Hebrew words and in numeric
+ * form, and anything after a newline (or ` // `) becomes the note.
  */
 export function parseTask(input: string, now: Date = new Date()): ParsedDraft {
   const [headRaw, ...noteParts] = input.split(/\n|\s\/\/\s/);
   const note = noteParts.join('\n').trim() || null;
   const head = headRaw ?? '';
+  const { bare, at } = withoutNiqqud(head);
+  /** What was typed there, given a place in `bare`. */
+  const typed = (start: number, end: number) => head.slice(at[start], at[end]);
 
-  // Everything is matched against `scan`: the head lowercased and, step by
-  // step, with already-claimed text blanked — always the same length as `head`.
-  let scan = scanText(head);
+  // Everything is matched against `scan`: the bare head lowercased and, step by
+  // step, with already-claimed text blanked — always the same length as `bare`.
+  let scan = scanText(bare);
   scan = blank(
     scan,
     [...scan.matchAll(LINK)].map((m) => [m.index!, m.index! + m[0].length]),
@@ -768,18 +1110,18 @@ export function parseTask(input: string, now: Date = new Date()): ParsedDraft {
   // #project — last one wins.
   let project: string | null = null;
   for (const m of scan.matchAll(new RegExp(`(?:^|\\s)#${TOKEN}`, 'gu'))) {
-    const at = m.index! + m[0].indexOf('#');
-    project = head.slice(at + 1, at + 1 + m[1].length);
-    cut.push([at, at + m[1].length + 1]);
+    const mark = m.index! + m[0].indexOf('#');
+    project = typed(mark + 1, mark + 1 + m[1].length);
+    cut.push([mark, mark + m[1].length + 1]);
   }
 
   // @tag — all of them, de-duplicated, order preserved.
   const tags: string[] = [];
   for (const m of scan.matchAll(new RegExp(`(?:^|\\s)@${NOT_A_TIME}${TOKEN}`, 'gu'))) {
-    const at = m.index! + m[0].indexOf('@');
-    const tag = head.slice(at + 1, at + 1 + m[1].length);
+    const mark = m.index! + m[0].indexOf('@');
+    const tag = typed(mark + 1, mark + 1 + m[1].length);
     if (!tags.includes(tag)) tags.push(tag);
-    cut.push([at, at + m[1].length + 1]);
+    cut.push([mark, mark + m[1].length + 1]);
   }
   let bangs = blank(scan, cut, OPAQUE);
   scan = blank(scan, cut);
@@ -806,10 +1148,10 @@ export function parseTask(input: string, now: Date = new Date()): ParsedDraft {
     }
   }
 
-  const title = tidyTitle(cutSpans(head, cut));
+  const title = tidyTitle(cutSpans(head, cut.map(([start, end]) => [at[start], at[end]])));
 
   return {
-    title: title || tidyTitle(head) || 'Untitled task',
+    title: SHOWS_SOMETHING.test(title) ? title : tidyTitle(head) || 'Untitled task',
     due: dateMatch?.due ?? null,
     priority,
     project,

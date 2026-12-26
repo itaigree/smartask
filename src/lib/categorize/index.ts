@@ -19,7 +19,7 @@ export interface CategorySignal {
    */
   created?: boolean;
   /**
-   * Structure an AI found that the local parser could not — a Hebrew date, say.
+   * Structure an AI found that the local parser could not — a date in words it does not read.
    * Already validated by the classifier; capture only uses it to fill gaps.
    */
   extracted?: {

@@ -196,7 +196,7 @@ export default function QuickAdd({
           placeholder={
             // One short example in the language the user speaks: two did not
             // fit a phone-width box.
-            aiEnabled && speechLang === 'he-IL'
+            speechLang === 'he-IL'
               ? 'לשלם חשבון חשמל מחר'
               : 'Pay rent friday !! #home @bills'
           }
@@ -291,7 +291,16 @@ export default function QuickAdd({
               </>
             ) : (
               <>
-                <code>friday</code> / <code>in 3 days</code> sets a date · <code>!</code> or{' '}
+                {speechLang === 'he-IL' ? (
+                  <>
+                    <code lang="he" dir="rtl">מחר</code> / <code lang="he" dir="rtl">יום שישי</code>
+                  </>
+                ) : (
+                  <>
+                    <code>friday</code> / <code>in 3 days</code>
+                  </>
+                )}{' '}
+                sets a date · <code>!</code> or{' '}
                 <code>!!</code> sets priority · <code>#project</code> · <code>@tag</code>
               </>
             )}

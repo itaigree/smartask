@@ -1142,9 +1142,9 @@ function CaptureNote({
     </>
   ) : null;
 
-  // Whoever filed it, say so when no date was read: a Hebrew "מחר" left in the
-  // title, which only Gemini reads, is easy to miss, and the task would then
-  // never show in Today.
+  // Whoever filed it, say so when no date was read: a "יום שלישי הבא" left in the
+  // title, which the parser does not read, is easy to miss, and the task would
+  // then never show in Today.
   const undated = !dateRead && !task.due && task.status !== 'Done';
   const noDate = undated && ' No date was read.';
   /** Gemini's reason, ending the sentence whether or not it came with a full stop. */
@@ -1188,11 +1188,11 @@ function CaptureNote({
     body = (
       <>
         Added {title} to <strong>Inbox</strong>
-        {due}.{noDate} The keyword rules only understand English.{' '}
+        {due}.{noDate} The keyword rules only sort tasks in English.{' '}
         <button type="button" className="link-button" onClick={onOpenAi}>
           Turn on ✦ AI
         </button>{' '}
-        to sort tasks and read dates in any language.
+        to sort tasks in any language{undated && ' and read more dates'}.
       </>
     );
   } else if (signal.category === 'Inbox') {
