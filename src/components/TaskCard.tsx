@@ -1,51 +1,44 @@
 'use client';
 
-import { useState } from 'react';
+import type { TaskField } from '../lib/edit-task.ts';
 import type { Task } from '../lib/types.ts';
 import { isRinging, reminderLabel } from '../lib/reminders.ts';
 import { daysUntilDue } from '../lib/views.ts';
 import {
-  CategoryChip, DueChip, PriorityChip, ProjectChip, ReminderChip, TagChip,
+  AddDateChip, CategoryChip, DueChip, PriorityChip, ProjectChip, ReminderChip, TagChip, UnsavedChip,
 } from './Chips.tsx';
 
 export default function TaskCard({
   task,
   now,
-  localOnly = false,
+  found = false,
+  unsaved = false,
+  onOpen,
   onEditCategory,
   onEditReminder,
   onToggle,
-  onDelete,
 }: {
   task: Task;
   now: Date;
+  /** Marked for a moment, after Show brought the user to it. */
+  found?: boolean;
+  /** Corrections to it were typed and are still not saved. */
+  unsaved?: boolean;
+  /** Opens the task sheet, at the field that was tapped. */
+  onOpen: (task: Task, field: TaskField) => void;
   /** Opens the category picker for this task. */
   onEditCategory?: (task: Task) => void;
   /** Opens the reminder sheet for this task. */
   onEditReminder?: (task: Task) => void;
-  /** Phone-only tasks have no trash to recover from, so the warning is stronger. */
-  localOnly?: boolean;
   onToggle: (task: Task) => Promise<void>;
-  onDelete: (task: Task) => Promise<void>;
 }) {
-  const [busy, setBusy] = useState(false);
   const done = task.status === 'Done';
   const daysAway = daysUntilDue(task, now);
 
-  async function run(action: () => Promise<void>) {
-    if (busy) return;
-    setBusy(true);
-    try {
-      await action();
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <article
-      className={`card${done ? ' done' : ''}${busy ? ' busy' : ''}`}
-      // How the category sheet finds this card again, to hand focus back to its chip.
+      className={`card${done ? ' done' : ''}${found ? ' found' : ''}`}
+      // How a sheet finds this card again, to hand focus back to it.
       data-task-id={task.id}
     >
       <button
@@ -61,23 +54,49 @@ export default function TaskCard({
       </button>
 
       <div className="card-body">
-        {/* dir="auto": a Hebrew title reads right-to-left, an English one left-to-right. */}
-        <h3 className="card-title" dir="auto">
-          {task.title}
-        </h3>
-        {task.note && (
-          <p className="card-note" dir="auto">
-            {task.note}
-          </p>
-        )}
+        {/* The title is the button; what it covers, the note too, opens the sheet. */}
+        <div className="card-text">
+          {/* dir="auto": a Hebrew title reads right-to-left, an English one left-to-right. */}
+          <h3 className="card-title" dir="auto">
+            <button
+              type="button"
+              className="card-open"
+              aria-haspopup="dialog"
+              onClick={() => onOpen(task, 'title')}
+            >
+              {task.title}
+            </button>
+          </h3>
+          {task.note && (
+            <p className="card-note" dir="auto">
+              {task.note}
+            </p>
+          )}
+        </div>
 
         <div className="card-meta">
+          {unsaved && <UnsavedChip title={task.title} onClick={() => onOpen(task, 'title')} />}
           <CategoryChip
             category={task.category}
             onClick={onEditCategory ? () => onEditCategory(task) : undefined}
           />
-          {!done && <PriorityChip priority={task.priority} />}
-          {task.due && <DueChip due={task.due} daysAway={done ? null : daysAway} />}
+          {!done && (
+            <PriorityChip
+              priority={task.priority}
+              title={task.title}
+              onClick={() => onOpen(task, 'priority')}
+            />
+          )}
+          {task.due ? (
+            <DueChip
+              due={task.due}
+              daysAway={done ? null : daysAway}
+              title={task.title}
+              onClick={() => onOpen(task, 'due')}
+            />
+          ) : (
+            !done && <AddDateChip title={task.title} onClick={() => onOpen(task, 'due')} />
+          )}
           {/* A finished task has nothing left to remind about. */}
           {task.reminder && !done && (
             <ReminderChip
@@ -118,23 +137,6 @@ export default function TaskCard({
             ↗
           </a>
         )}
-        <button
-          type="button"
-          className="ghost-button danger"
-          title={localOnly ? 'Delete' : 'Move to Notion trash'}
-          aria-label={`Delete ${task.title}`}
-          disabled={busy}
-          onClick={() => {
-            const question = localOnly
-              ? `Delete "${task.title}"? It is only on this device, so this cannot be undone.`
-              : `Move "${task.title}" to the Notion trash?`;
-            if (confirm(question)) {
-              void run(() => onDelete(task));
-            }
-          }}
-        >
-          ✕
-        </button>
       </div>
     </article>
   );

@@ -59,9 +59,31 @@ export function CategoryChip({
   );
 }
 
-export function PriorityChip({ priority }: { priority: Priority }) {
+export function PriorityChip({
+  priority,
+  title,
+  onClick,
+}: {
+  priority: Priority;
+  /** The task's title, to tell one task's chip from another's by name; given with `onClick`. */
+  title?: string;
+  /** When given, the chip is a button that opens the task sheet. */
+  onClick?: () => void;
+}) {
   if (priority === 'Normal') return null;
-  return <span className={`chip priority ${priority}`}>{priority}</span>;
+  const className = `chip priority ${priority}`;
+  if (!onClick) return <span className={className}>{priority}</span>;
+  return (
+    <button
+      type="button"
+      className={`${className} editable`}
+      onClick={onClick}
+      aria-label={`Priority ${priority}: ${title}. Tap to change.`}
+    >
+      {priority}
+      <span className="chip-caret" aria-hidden="true">▾</span>
+    </button>
+  );
 }
 
 /**
@@ -77,6 +99,10 @@ export function dueLabel(due: string, daysAway: number | null): string {
   if (daysAway <= 6) {
     return new Date(due + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long' });
   }
+  return calendarDay(due, daysAway);
+}
+
+function calendarDay(due: string, daysAway: number): string {
   const date = new Date(due + 'T00:00:00');
   const today = new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysAway);
   return date.toLocaleDateString(undefined, {
@@ -87,12 +113,77 @@ export function dueLabel(due: string, daysAway: number | null): string {
   });
 }
 
-export function DueChip({ due, daysAway }: { due: string; daysAway: number | null }) {
+/** The same inside a sentence, after "due": "tomorrow", and a day long gone by its date. */
+export function dueInSentence(due: string, daysAway: number | null): string {
+  if (daysAway === null) return due;
+  if (daysAway < -1) return calendarDay(due, daysAway);
+  const label = dueLabel(due, daysAway);
+  return daysAway <= 1 ? label.toLowerCase() : label;
+}
+
+export function DueChip({
+  due,
+  daysAway,
+  title,
+  onClick,
+}: {
+  due: string;
+  daysAway: number | null;
+  /** The task's title, as for `PriorityChip`. */
+  title?: string;
+  /** When given, the chip is a button that opens the task sheet. */
+  onClick?: () => void;
+}) {
   const tone = daysAway === null ? '' : daysAway < 0 ? 'late' : daysAway <= 1 ? 'soon' : '';
+  const label = dueLabel(due, daysAway);
+  if (!onClick) {
+    return (
+      <span className={`chip due ${tone}`}>
+        <bdi>{label}</bdi>
+      </span>
+    );
+  }
   return (
-    <span className={`chip due ${tone}`}>
-      <bdi>{dueLabel(due, daysAway)}</bdi>
-    </span>
+    <button
+      type="button"
+      className={`chip due ${tone} editable`}
+      onClick={onClick}
+      aria-label={`Due ${label}: ${title}. Tap to change.`}
+    >
+      <bdi>{label}</bdi>
+      <span className="chip-caret" aria-hidden="true">▾</span>
+    </button>
+  );
+}
+
+/**
+ * On a task whose corrections were not saved. The card shows the task as it is
+ * stored, so without this nothing in the list says that newer text is waiting.
+ */
+export function UnsavedChip({ title, onClick }: { title: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="chip unsaved editable"
+      onClick={onClick}
+      aria-label={`Changes not saved: ${title}. Tap to open them.`}
+    >
+      Changes not saved
+    </button>
+  );
+}
+
+/** In the due date's place on an open task without one. */
+export function AddDateChip({ title, onClick }: { title: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="chip due add editable"
+      onClick={onClick}
+      aria-label={`Add date: ${title}`}
+    >
+      Add date
+    </button>
   );
 }
 

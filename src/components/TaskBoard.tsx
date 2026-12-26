@@ -13,6 +13,14 @@ import {
   saveAnnounced, unannounced,
 } from '../lib/reminders.ts';
 import { showReminder } from '../lib/notify.ts';
+import { unsavedWarning } from '../lib/forget.ts';
+import {
+  addProblem, currentProblem, dismissProblem, type SaveProblem,
+} from '../lib/save-problems.ts';
+import {
+  EDITS_KEY, editPatch, loadUnsavedEdits, storeUnsavedEdits,
+  type TaskEdits, type TaskField, type UnsavedEdits,
+} from '../lib/edit-task.ts';
 import CategoryPicker from './CategoryPicker.tsx';
 import ReminderPicker from './ReminderPicker.tsx';
 import { createThrottle } from '../lib/throttle.ts';
@@ -22,11 +30,14 @@ import {
   forgetOldWrites, ledgerTask, mergeRead, replaceTask, restoreTask,
   type Ledger, type RecentWrite,
 } from '../lib/board-sync.ts';
-import { buildView, countTasks, daysUntilDue, type ViewId } from '../lib/views.ts';
-import { dueLabel } from './Chips.tsx';
+import {
+  buildView, countTasks, daysUntilDue, holds, shortTitle, viewFor, type ViewId,
+} from '../lib/views.ts';
+import { dueInSentence } from './Chips.tsx';
 import QuickAdd from './QuickAdd.tsx';
 import { trackHeaderHeight } from './stickyHeader.ts';
 import TaskCard from './TaskCard.tsx';
+import TaskSheet from './TaskSheet.tsx';
 import ViewTabs from './ViewTabs.tsx';
 
 /** Coming back to the app re-reads Notion, but no more often than this. */
@@ -39,11 +50,13 @@ const RETURN_REFRESH_MIN_MS = 10_000;
 const SETTLE_MS = 2_000;
 
 /**
- * When settled cards finally move, the list shifts. A ✓ or ✕ tap landing this
+ * When settled cards finally move, the list shifts. A tap on ✓ or a title landing this
  * soon after was aimed at the old layout, so it is ignored rather than allowed
  * to hit whatever card slid under the finger.
  */
 const SHIFT_GUARD_MS = 400;
+/** How long the card that Show went to stays marked. */
+const FOUND_MS = 2_500;
 
 /**
  * A reminder that came due this recently is announced with a notification even
@@ -55,6 +68,13 @@ const JUST_DUE_MS = 90_000;
 
 /** The longest wait a browser timer can hold (about 24 days). */
 const MAX_TIMER_MS = 2 ** 31 - 1;
+
+/** A task's title inside a message: its own direction, and never a screenful. */
+const named = (title: string) => (
+  <>
+    “<bdi>{shortTitle(title)}</bdi>”
+  </>
+);
 
 /** See `graceMs` below: how far Notion's query may lag behind a confirmed write. */
 const NOTION_READ_GRACE_MS = 5_000;
@@ -102,12 +122,11 @@ export default function TaskBoard({
   const [view, setView] = useState<ViewId>('focus');
   /** Reading the list failed. Stays until a read succeeds; "retry" re-reads. */
   const [loadError, setLoadError] = useState<string | null>(null);
-  /**
-   * A save failed, and which. Stays until dismissed — a later save that works
-   * says nothing about the one that did not — except that a failed add clears
-   * once an add goes through.
-   */
-  const [writeError, setWriteError] = useState<{ text: string; add: boolean } | null>(null);
+  /** The saves that failed (see save-problems.ts). A later save that works says nothing about them. */
+  const [problems, setProblems] = useState<SaveProblem<React.ReactNode>[]>([]);
+  const report = useCallback((next: SaveProblem<React.ReactNode>) => {
+    setProblems((current) => addProblem(current, next));
+  }, []);
   const [creating, setCreating] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   /** What happened to the last capture — who filed it, and why if it fell back. */
@@ -123,6 +142,12 @@ export default function TaskBoard({
   const [editingId, setEditingId] = useState<string | null>(null);
   /** The id of the task whose reminder sheet is open — the id, for the same reason. */
   const [remindingId, setRemindingId] = useState<string | null>(null);
+  /**
+   * The task whose own sheet is open, and the field it was opened at. The task
+   * as it was then is only for when it is deleted elsewhere meanwhile: what was
+   * typed must not vanish with it.
+   */
+  const [opened, setOpened] = useState<{ task: Task; start: TaskField } | null>(null);
   const [sortNote, setSortNote] = useState<string | null>(null);
   /**
    * Tasks just ticked (or reopened), kept where they were for a moment instead
@@ -241,7 +266,7 @@ export default function TaskBoard({
    * Never touches other tasks, and throws so a caller (the sort) can stop.
    */
   const writeOp = useCallback(
-    (task: Task, patch: TaskPatch | null, failure: string, { quiet = false } = {}) => {
+    (task: Task, patch: TaskPatch | null, failure: React.ReactNode, { quiet = false } = {}) => {
       const id = task.id;
       let ledger = ledgers.current.get(id);
       if (!ledger || ledger.pending.length === 0) {
@@ -278,7 +303,7 @@ export default function TaskBoard({
         } catch (e) {
           entry.pending = entry.pending.filter((p) => p !== op);
           publish(id);
-          if (!quiet) setWriteError({ text: `${failure}: ${describeError(e)}`, add: false });
+          if (!quiet) report({ text: <>{failure}: {describeError(e)}</> });
           throw e;
         }
       });
@@ -288,7 +313,7 @@ export default function TaskBoard({
       );
       return run;
     },
-    [repo, publish, savedOk],
+    [repo, publish, savedOk, report],
   );
 
   const counts = useMemo(() => (now && tasks ? countTasks(tasks, now) : null), [tasks, now]);
@@ -307,6 +332,27 @@ export default function TaskBoard({
   );
   const byId = useMemo(() => new Map((tasks ?? []).map((t) => [t.id, t])), [tasks]);
 
+  /** The view that has the task just added, or null while there is none to show. */
+  const captureView =
+    lastCapture && now && tasks && result
+      ? holds(result, lastCapture.task.id) ? view : viewFor(lastCapture.task.id, tasks, now)
+      : null;
+  /** The card Show brought the user to, marked until it has been seen. */
+  const [found, setFound] = useState<{ id: string } | null>(null);
+  const showTask = (id: string, where: ViewId) => {
+    setView(where);
+    setFound({ id }); // a new object, so a second Show goes there again
+  };
+  useEffect(() => {
+    if (!found) return;
+    const card = document.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(found.id)}"]`);
+    card?.querySelector<HTMLElement>('.card-open')?.focus({ preventScroll: true });
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    const timer = setTimeout(() => setFound(null), FOUND_MS);
+    return () => clearTimeout(timer);
+  }, [found]);
+
   const create = useCallback(
     async (text: string): Promise<Task | null> => {
       setCreating(true);
@@ -322,11 +368,11 @@ export default function TaskBoard({
         publish(task.id);
         setLastCapture({ task, signal });
         setSortNote(null);
-        setWriteError((current) => (current?.add ? null : current));
+        setProblems((current) => current.filter((p) => !p.add));
         savedOk();
         return task;
       } catch (e) {
-        setWriteError({
+        report({
           // The answer may be what was lost: then the task is saved, and Add would duplicate it.
           text: e instanceof UnconfirmedSaveError
             ? e.message
@@ -338,7 +384,7 @@ export default function TaskBoard({
         setCreating(false);
       }
     },
-    [repo, publish, savedOk],
+    [repo, publish, savedOk, report],
   );
 
   /** (Re)start the quiet period after which settling cards move to their new place. */
@@ -389,7 +435,7 @@ export default function TaskBoard({
       // ring about a time long gone. Undoing a tick just made keeps it.
       if (!undo && answeredByCompleting(live, new Date())) patch.reminder = null;
       try {
-        await writeOp(live, patch, `Could not ${verb} “${live.title}”`);
+        await writeOp(live, patch, <>Could not {verb} {named(live.title)}</>);
       } catch {
         // writeOp put the task back and said why.
       }
@@ -399,9 +445,8 @@ export default function TaskBoard({
 
   const remove = useCallback(
     async (task: Task) => {
-      if (justShifted()) return;
       try {
-        await writeOp(task, null, `Could not delete “${task.title}”`);
+        await writeOp(task, null, <>Could not delete {named(task.title)}</>);
       } catch {
         // writeOp put the task back and said why.
       }
@@ -458,13 +503,107 @@ export default function TaskBoard({
       }
 
       try {
-        await writeOp(live, { category }, `Could not move “${live.title}” to ${category}`);
+        await writeOp(live, { category }, <>Could not move {named(live.title)} to <bdi>{category}</bdi></>);
       } catch {
         // writeOp put the task back and said why.
       }
     },
     [allCategories, customCategories, onCustomCategoriesChange, writeOp],
   );
+
+  /**
+   * Changes to tasks that are not saved yet, by task id: being typed, being
+   * saved, or left by a save that failed. Also kept on the device, so they
+   * outlive the app closing.
+   */
+  const unsaved = useRef(new Map<string, UnsavedEdits>());
+  /** Tasks with a save that failed while a later one was already on its way: that one does not cover what it held. */
+  const failedEdits = useRef(new Set<string>());
+  /** False once the board has closed: ⏻ has then forgotten these, and a late save must not put them back. */
+  const boardOpen = useRef(true);
+  const keepEdits = useCallback((id: string, entry: UnsavedEdits | null) => {
+    if (!boardOpen.current) return;
+    if (entry) unsaved.current.set(id, entry);
+    else {
+      unsaved.current.delete(id);
+      failedEdits.current.delete(id);
+      setProblems((current) => current.filter((p) => p.edit !== id));
+    }
+    storeUnsavedEdits(id, entry);
+  }, []);
+  useEffect(() => {
+    boardOpen.current = true;
+    unsaved.current = loadUnsavedEdits();
+    // Another open copy of the app was still saving these, and has finished.
+    const onStorage = (event: StorageEvent) => {
+      if (event.key !== EDITS_KEY) return;
+      const left = loadUnsavedEdits();
+      for (const id of [...unsaved.current.keys()]) if (!left.has(id)) keepEdits(id, null);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => {
+      boardOpen.current = false;
+      window.removeEventListener('storage', onStorage);
+    };
+  }, [keepEdits]);
+
+  const saveEdits = useCallback(
+    async (id: string, edits: TaskEdits) => {
+      setOpened(null);
+      const live = tasksRef.current?.find((t) => t.id === id);
+      const patch = live && editPatch(live, edits, new Date());
+      if (!patch) {
+        keepEdits(id, null);
+        return;
+      }
+      const entry = { task: live, edits };
+      keepEdits(id, entry);
+      // This save holds whatever an earlier one failed on, so that is out of date.
+      failedEdits.current.delete(id);
+      setProblems((current) => current.filter((p) => p.edit !== id));
+      try {
+        const saved = await writeOp(live, patch, '', { quiet: true });
+        // Unless the sheet was opened again meanwhile, and holds newer ones.
+        if (unsaved.current.get(id) !== entry) return;
+        if (failedEdits.current.has(id) && saved && editPatch(saved, edits, new Date())) return;
+        keepEdits(id, null);
+      } catch (e) {
+        failedEdits.current.add(id);
+        if (!unsaved.current.has(id)) keepEdits(id, entry);
+        report({
+          text: (
+            <>
+              Could not save your changes to {named(live.title)}: {describeError(e)} Your changes
+              are kept.
+            </>
+          ),
+          edit: id,
+        });
+      }
+    },
+    [writeOp, keepEdits, report],
+  );
+
+  // Changes found on the device when the app opened. The save may have gone
+  // through after all: what the list already shows needs no word. Why the rest
+  // are there is not known (the app closed, a save failed, or another window
+  // has the task open right now), so the message says only what is true of all.
+  const checkedUnsaved = useRef(false);
+  useEffect(() => {
+    if (!tasks || !everLoaded.current || checkedUnsaved.current) return;
+    checkedUnsaved.current = true;
+    for (const [id, { task, edits }] of [...unsaved.current]) {
+      const live = tasks.find((t) => t.id === id);
+      const typed = edits.title !== undefined || edits.note !== undefined;
+      if (live ? !editPatch(live, edits, new Date()) : !typed) {
+        keepEdits(id, null);
+        continue;
+      }
+      report({ text: <>Your changes to {named(task.title)} are not saved yet.</>, edit: id });
+    }
+  }, [tasks, keepEdits, report]);
+
+  const { problem, behind } = currentProblem(problems) ?? { problem: null, behind: 0 };
 
   const reminding = remindingId ? byId.get(remindingId) ?? null : null;
 
@@ -475,8 +614,8 @@ export default function TaskBoard({
       const live = tasksRef.current?.find((t) => t.id === id);
       if (!live || reminder === live.reminder) return;
       const failure = reminder
-        ? `Could not set the reminder for “${live.title}”`
-        : `Could not remove the reminder from “${live.title}”`;
+        ? <>Could not set the reminder for {named(live.title)}</>
+        : <>Could not remove the reminder from {named(live.title)}</>;
       if (isRinging(live, new Date())) {
         setAnswered((current) => new Map(current).set(id, live));
         holdSettling();
@@ -684,13 +823,15 @@ export default function TaskBoard({
               type="button"
               className="icon-button"
               onClick={() => {
+                // ⏻ forgets what this board holds and what another window left on the device.
+                const lost = new Set([...unsaved.current.keys(), ...loadUnsavedEdits().keys()]).size;
                 const message =
-                  storage.kind === 'notion'
+                  (storage.kind === 'notion'
                     ? `Forget the Notion token ${maskToken(storage.token)} on this device?\n\n` +
                       'Your tasks stay in Notion. You will need to paste the token again.'
                     : 'Switch away from phone-only storage?\n\n' +
                       'Your tasks stay saved on this device and come back if you choose ' +
-                      'phone-only again.';
+                      'phone-only again.') + unsavedWarning(lost);
                 if (confirm(message)) onLeave();
               }}
               title={isLocal ? 'Change where tasks are stored' : 'Forget the token on this device'}
@@ -703,13 +844,29 @@ export default function TaskBoard({
 
         {/* In the sticky header, so a tick or delete that failed and was put
             back is explained on screen however far down the list it was. */}
-        {writeError && (
+        {problem && (
           <div className="banner" role="alert">
-            <span>{writeError.text}</span>
+            <span>
+              {problem.text}
+              {behind > 0 &&
+                ` ${behind} ${problem.edit ? 'more ' : ''}${behind === 1 ? 'task has' : 'tasks have'} unsaved changes.`}
+            </span>
+            {problem.edit && (
+              <button
+                type="button"
+                className="icon-button"
+                onClick={() => {
+                  const kept = unsaved.current.get(problem.edit!);
+                  if (kept) setOpened({ task: byId.get(kept.task.id) ?? kept.task, start: 'title' });
+                }}
+              >
+                Open
+              </button>
+            )}
             <button
               type="button"
               className="ghost-button"
-              onClick={() => setWriteError(null)}
+              onClick={() => setProblems((current) => dismissProblem(current, problem))}
               aria-label="Dismiss"
             >
               ✕
@@ -774,15 +931,23 @@ export default function TaskBoard({
 
       {lastCapture && (
         <CaptureNote
-          task={lastCapture.task}
+          // As it is now: its title or date may have been corrected since.
+          task={byId.get(lastCapture.task.id) ?? lastCapture.task}
           now={now}
           signal={lastCapture.signal}
+          dateRead={lastCapture.task.due !== null}
           aiEnabled={aiEnabled}
           onOpenAi={onOpenAi}
+          onShow={captureView ? () => showTask(lastCapture.task.id, captureView) : undefined}
           // Nothing fitted and it is still in Inbox: offer to file it by hand.
           onChoose={
             byId.get(lastCapture.task.id)?.category === 'Inbox'
               ? () => setEditingId(lastCapture.task.id)
+              : undefined
+          }
+          onSetDate={
+            byId.has(lastCapture.task.id)
+              ? () => setOpened({ task: byId.get(lastCapture.task.id)!, start: 'due' })
               : undefined
           }
           onDismiss={() => setLastCapture(null)}
@@ -865,11 +1030,12 @@ export default function TaskBoard({
                     // and a tap reopens it.
                     task={settling.has(task.id) ? byId.get(task.id) ?? task : task}
                     now={now}
-                    localOnly={isLocal}
+                    found={task.id === found?.id}
+                    unsaved={problems.some((p) => p.edit === task.id)}
+                    onOpen={(t, start) => !justShifted() && setOpened({ task: t, start })}
                     onEditCategory={(t) => setEditingId(t.id)}
                     onEditReminder={(t) => setRemindingId(t.id)}
                     onToggle={toggle}
-                    onDelete={remove}
                   />
                 ))}
               </div>
@@ -886,6 +1052,37 @@ export default function TaskBoard({
           onPick={(category) => void changeCategory(editing.id, category)}
           onRemove={removeCategory}
           onClose={() => setEditingId(null)}
+        />
+      )}
+
+      {opened && (
+        <TaskSheet
+          key={opened.task.id}
+          task={byId.get(opened.task.id) ?? opened.task}
+          gone={everLoaded.current && !byId.has(opened.task.id)}
+          start={opened.start}
+          unsaved={unsaved.current.get(opened.task.id)?.edits}
+          localOnly={isLocal}
+          onEdit={(edits) => {
+            const task = byId.get(opened.task.id) ?? opened.task;
+            const entry = editPatch(task, edits, new Date()) ? { task, edits } : null;
+            keepEdits(task.id, entry);
+          }}
+          onSave={(edits) => void saveEdits(opened.task.id, edits)}
+          onDelete={() => {
+            setOpened(null);
+            keepEdits(opened.task.id, null);
+            // The note under the box must not go on about a task that is gone.
+            setLastCapture((current) => (current?.task.id === opened.task.id ? null : current));
+            void remove(byId.get(opened.task.id) ?? opened.task);
+          }}
+          onClose={(discarded) => {
+            setOpened(null);
+            // Without a question asked, there was nothing left to save: a word
+            // that something is waiting is out of date too.
+            const said = problems.some((p) => p.edit === opened.task.id);
+            if (discarded || said) keepEdits(opened.task.id, null);
+          }}
         />
       )}
 
@@ -910,101 +1107,131 @@ function CaptureNote({
   task,
   now,
   signal,
+  dateRead,
   aiEnabled,
   onOpenAi,
+  onShow,
   onChoose,
+  onSetDate,
   onDismiss,
 }: {
   task: Task;
   now: Date | null;
   signal: CategorySignal;
+  /** Was it saved with a date? One taken off since was still read. */
+  dateRead: boolean;
   aiEnabled: boolean;
   onOpenAi: () => void;
+  /** Goes to the task in the list; not given while no view has it. */
+  onShow?: () => void;
   /** Opens the category sheet for this task; given while it still sits in Inbox. */
   onChoose?: () => void;
+  /** Opens the task sheet at the date; given while the task is still in the list. */
+  onSetDate?: () => void;
   onDismiss: () => void;
 }) {
-  const title = task.title;
+  const title = <strong dir="auto">{shortTitle(task.title)}</strong>;
   let body: React.ReactNode;
   let tone = 'ok';
   const due = task.due ? (
     <>
       , due{' '}
       <strong>
-        <bdi>{dueLabel(task.due, now ? daysUntilDue(task, now) : null)}</bdi>
+        <bdi>{dueInSentence(task.due, now ? daysUntilDue(task, now) : null)}</bdi>
       </strong>
     </>
   ) : null;
 
+  // Whoever filed it, say so when no date was read: a Hebrew "מחר" left in the
+  // title, which only Gemini reads, is easy to miss, and the task would then
+  // never show in Today.
+  const undated = !dateRead && !task.due && task.status !== 'Done';
+  const noDate = undated && ' No date was read.';
+  /** Gemini's reason, ending the sentence whether or not it came with a full stop. */
+  const why = signal.reason && (
+    <>
+      {' '}
+      — <bdi>{signal.reason.replace(/[.\s]+$/, '')}</bdi>
+    </>
+  );
+
   if (signal.source === 'gemini' && signal.created) {
     body = (
       <>
-        ✦ None of your categories fitted <strong dir="auto">{title}</strong>, so Gemini created{' '}
+        ✦ None of your categories fitted {title}, so Gemini created{' '}
         <strong dir="auto">{signal.category}</strong>
         {due}
-        {signal.reason ? ` — ${signal.reason}` : ''}. Tap the category on the task to change it.
+        {why}.{noDate} Tap the category on the task to change it.
       </>
     );
   } else if (signal.source === 'gemini') {
     body = (
       <>
-        ✦ Gemini filed <strong dir="auto">{title}</strong> under{' '}
-        <strong>{signal.category}</strong>
+        ✦ Gemini filed {title} under <strong dir="auto">{signal.category}</strong>
         {due}
-        {signal.reason ? ` — ${signal.reason}` : ''}
+        {why}.{noDate}
       </>
     );
   } else if (signal.fallbackReason) {
     tone = 'bad';
-    // Gemini was meant to find the date too. Say so when none was read: a
-    // Hebrew "מחר" left in the title is easy to miss.
     body = (
       <>
-        Gemini failed, so keyword rules filed this under <strong>{signal.category}</strong>
-        {due ?? ', and no date was read'}. {signal.fallbackReason}
+        Gemini failed, so keyword rules filed {title} under{' '}
+        <strong dir="auto">{signal.category}</strong>
+        {due}.{noDate} {signal.fallbackReason}
       </>
     );
-  } else if (signal.category === 'Inbox' && !aiEnabled && !rulesCanRead(title)) {
+  } else if (signal.category === 'Inbox' && !aiEnabled && !rulesCanRead(task.title)) {
     // Only for text the English keyword lists cannot read at all; English that
     // simply matched nothing gets the plain note below.
     tone = 'hint';
     body = (
       <>
-        Filed in Inbox — the keyword rules only understand English.{' '}
+        Added {title} to <strong>Inbox</strong>
+        {due}.{noDate} The keyword rules only understand English.{' '}
         <button type="button" className="link-button" onClick={onOpenAi}>
           Turn on ✦ AI
         </button>{' '}
-        to sort tasks in any language.
+        to sort tasks and read dates in any language.
       </>
     );
   } else if (signal.category === 'Inbox') {
     body = (
       <>
-        None of your categories fitted <strong dir="auto">{title}</strong>, so it is in{' '}
-        <strong>Inbox</strong>.
+        Added {title} to <strong>Inbox</strong>
+        {due}. None of your categories fitted it.{noDate}
       </>
     );
   } else {
     body = (
       <>
-        Filed under <strong>{signal.category}</strong> by keyword rules ({signal.reason}).
+        Added {title} to <strong dir="auto">{signal.category}</strong>
+        {due} (keyword rules: {signal.reason}).{noDate}
       </>
     );
   }
 
   // None of the categories fitted. With Gemini on it would have created one;
   // here the user is asked, with the sheet that lists them all and makes new ones.
-  const choose = onChoose && (
-    <button type="button" className="link-button capture-action" onClick={onChoose}>
-      Pick or create a category
-    </button>
-  );
+  const actions = [
+    onShow && { label: 'Show', onClick: onShow },
+    undated && onSetDate && { label: 'Set date', onClick: onSetDate },
+    onChoose && { label: 'Pick or create a category', onClick: onChoose },
+  ].filter((action) => action !== false && action !== undefined);
 
   return (
     <div className={`capture-note ${tone}`} role="status">
       <span>
         {body}
-        {choose}
+        {actions.length > 0 && (
+          <span className="capture-actions">
+            {actions.map(({ label, onClick }) => (
+              <button key={label} type="button" className="link-button" onClick={onClick}>
+                {label}
+              </button>
+            ))}
+          </span>
+        )}
       </span>
       <button type="button" className="ghost-button" onClick={onDismiss} aria-label="Dismiss">
         ✕

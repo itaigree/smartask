@@ -611,6 +611,9 @@ const PRIORITY_MARKERS: Array<[RegExp, Priority]> = [
   [new RegExp(`${WS}(?:someday|whenever|eventually)${WE}`, 'u'), 'Low'],
 ];
 
+/** A mark with the level spelled out: `!urgent`, `!high`, `!low`. */
+const BANG_WORDS: Record<string, Priority> = { urgent: 'Urgent', high: 'High', low: 'Low' };
+
 /** A #project or @tag that names a priority sets it too: `@urgent`, `#asap`. */
 const PRIORITY_TOKENS: Record<string, Priority> = {
   urgent: 'Urgent', asap: 'Urgent', critical: 'Urgent', emergency: 'Urgent',
@@ -627,13 +630,13 @@ const EDGE = /^[\s\p{P}\p{S}\p{M}\p{Cf}]*$/u;
  * one that stands alone.
  */
 function matchPriority(text: string, bangText: string): { priority: Priority; spans: Span[] } {
-  // Bang notation wins: `!` high, `!!` or more urgent.
-  const bang = /(?:^|\s)(!+)(?=\s|$)/.exec(bangText);
+  // Bang notation wins: `!` high, `!!` or more urgent, or the level by name.
+  const bang = /(?:^|\s)(!+)(urgent|high|low)?(?=\s|$)/.exec(bangText);
   if (bang) {
     const at = bang.index + bang[0].indexOf('!');
     return {
-      priority: bang[1].length >= 2 ? 'Urgent' : 'High',
-      spans: [[at, at + bang[1].length]],
+      priority: BANG_WORDS[bang[2]] ?? (bang[1].length >= 2 ? 'Urgent' : 'High'),
+      spans: [[at, bang.index + bang[0].length]],
     };
   }
 
@@ -742,7 +745,7 @@ const TOKEN = '((?:[\\wÀ-ɏ֐-׿-]|(?<=[֐-׿])["\'](?=[֐-׿]))+)';
 /**
  * Parse free text into a task draft.
  *
- * Syntax: `#project` sets the project, `@tag` adds a tag, `!`/`!!` set priority,
+ * Syntax: `#project` sets the project, `@tag` adds a tag, `!`/`!!`/`!low` set priority,
  * dates are recognised in plain English and in numeric form, and anything after
  * a newline (or ` // `) becomes the note.
  */

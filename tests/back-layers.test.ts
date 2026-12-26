@@ -147,3 +147,35 @@ test('a sheet opened while that is under way still gets its own entry', () => {
   assert.equal(b.gesture(), 'stayed');
   assert.equal(closed, 1);
 });
+
+test('a sheet that refuses to close, with unsaved text, is asked again by the next back', () => {
+  const b = fakeBrowser();
+  let asked = 0;
+  let stay = true;
+  const release = b.layers.open(() => {
+    asked += 1;
+    return !stay;
+  });
+
+  assert.equal(b.gesture(), 'stayed');
+  assert.equal(b.depth(), 1, 'it has an entry again');
+  assert.equal(b.gesture(), 'stayed');
+  assert.equal(asked, 2, 'every back asks');
+
+  stay = false;
+  assert.equal(b.gesture(), 'stayed');
+  assert.equal(asked, 3);
+  release();
+  b.settle();
+  assert.equal(b.depth(), 0, 'no entry is left over');
+  assert.equal(b.gesture(), 'left the app');
+});
+
+test('a sheet that stayed open after a back still takes its entry with it when closed by its button', () => {
+  const b = fakeBrowser();
+  const release = b.layers.open(() => false);
+  b.gesture();
+  release();
+  b.settle();
+  assert.equal(b.depth(), 0);
+});

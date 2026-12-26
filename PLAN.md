@@ -129,6 +129,118 @@ Later phases must not violate these:
 
 ## Status log
 
+**2026-12-26 — Repairs to those fixes, after an independent review.**
+
+The review drove the built app and found nine problems, eight of them made by
+the fixes below. Each was reproduced first.
+
+- **The Delete/Save bar hid the row the sheet was opened at.** On a small or
+  narrow screen a tap on the priority chip opened a sheet with no choices in
+  sight. The sheet now scrolls to stop above the bar (`scroll-padding-bottom`),
+  brings the whole row into view with its name, and does the same for a message
+  under a field.
+- **One place for every failed save.** Of two edits that failed, only the last
+  was reported, and once it was repaired nothing said that the other was still
+  unsaved; a failed tick covered it just as well. `save-problems.ts` now keeps
+  one place for each task with changes waiting and one for everything else. The
+  newest is shown, the one before it returns, and the card itself says "Changes
+  not saved" until they are saved or discarded, also after the red line is
+  dismissed.
+- **A double click opened the sheet and then hit it.** The second press landed on
+  the dimmed area and closed it, or on a choice: in the category sheet that moved
+  the task without a word. A sheet ignores presses for its first 400ms, as the
+  list does after it shifts. Keys are not held up.
+- **Said only what is true.** "No date was read" is not said of a date that was
+  read and then taken off. Changes found when the app opens are "not saved yet":
+  the app may not have closed on them, but failed to save them, or have the task
+  open in another window. ⏻ says that it will drop them. The note says "due
+  tomorrow", and a day gone by is named by its date.
+- **Notion has one Title property and does not turn another into it**, so the
+  connect form always asks for a rename, and first for the name to be given up
+  where a Text property has it.
+- **Focus** goes to the task's card after a save from the red line's Open: the
+  line goes when the save starts, not when it ends.
+
+A rule for later: an effect must not return what `scrollIntoView` gives. Newer
+browsers return a promise there, and React calls it as a clean-up and fails.
+
+Verified: 332 unit tests; in the built app, at eight screen sizes from 320x568 to
+1280x800, with a short and a long task, that nothing in focus lies behind the
+bar; two failed edits, a failed tick after a failed edit, and an edit that fails
+behind a newer one; double clicks and double taps on every visible card; and the
+checks of the entry below once more. **Not verified:** the same as below.
+
+**2026-12-26 — Fixes from a design critique of the board.**
+
+Ten findings, taken in the order of what they cost the user. No new view, no
+new colour except a border for the tick, and no change to how a task is stored.
+
+*A saved task could not be corrected.* The app rewrites the user's words on the
+way in, and only the category and the reminder could be fixed afterwards.
+`TaskSheet.tsx`, on the shared `Sheet.tsx`, now edits title, note, due date and
+priority together. It opens from the title and from the date and priority chips;
+Delete moved into it, so the bell has its corner to itself.
+
+- **The sheet holds only the fields the user touched** (`edit-task.ts`). The rest
+  follow the live task, so an edit made in Notion or in another window while the
+  sheet is open is shown, and not written back over. The save is one patch
+  through `writeOp`, queued behind any tick or sort on the same task.
+- **Typed text is never lost.** The sheet closes at once and the card shows the
+  change, as with the category; the edits stay in memory and on the device
+  (`smartask.edits.v1`) until the store confirms them. A failed save says so with
+  an Open button, and so does opening the app after it closed mid-edit. ⏻ forgets
+  them.
+- **Every way of closing goes through one question** when something is unsaved. A
+  back layer whose `close` returns false gets its history entry again.
+- **The category is left alone** when the title changes. Shorthand in the title
+  is not parsed there: what is written is what is saved.
+- **"The evening before" and "the morning it is due" follow the due date.** They
+  are stored as plain moments, so they are recognised by their time; the sheet
+  says whether the reminder moves or stays before anything is saved.
+
+*A Hebrew date was dropped in silence with AI off.* The parser still does not
+read Hebrew date words; Gemini does, as before. The note under the
+box now says "No date was read" whenever a new task has none, whoever filed it,
+and its Set date opens the task sheet at the date. The note follows the task, so
+it goes once a date is set.
+
+*A task just added was out of sight, and nothing named it.* With AI off the note
+said only which rule had matched. Every variant of it now names the title, the
+category and the date, as Gemini's did, and Show opens the view that has the
+task (`viewFor`, in `views.ts`), scrolls to its card and puts the focus there.
+The view does not change by itself: someone adding five tasks in a row is not
+thrown about. The preview shows the title that is left after parsing, and
+`!urgent`, `!high` and `!low` are read as priorities.
+
+*Connecting Notion could not be finished from the app.* The form took for granted
+a database a new user does not have. It is now three numbered steps, with the
+property names and types read from `SCHEMA`, and a link to the README's setup
+section (there is no public template to point to). Connect reads the database's
+schema once (`checkDatabase`) before the form is left, and says what is missing,
+misnamed or of the wrong type, under the field it is about. Everything typed
+stays. Nothing is written to Notion, and the credentials are saved only once the
+check has passed.
+
+*The controls used most were the smallest.* They look as they did; a transparent
+44px target now surrounds each ("targets", at the end of `globals.css`). Chips
+and note actions wrap into rows closer than that, so there the target of one row
+lies under the controls of the next, and a tap on one never goes to another. The
+ring of the tick, its only visible part, has a token of its own at 3:1
+(`--control-border`).
+
+Verified: 327 unit tests, also with the clock in Auckland and Los Angeles; and
+in the built app, in a phone-sized browser and at 320 and 1280 px, in both
+themes, with Notion and Gemini replaced by fakes: edits that fail, are slow, or
+are cut off by a reload; two windows on one task; a task deleted under its open
+sheet; an edit during Sort with Gemini; a sheet left open over midnight; back,
+Escape and the backdrop with unsaved changes; every refusal of the connect form;
+backup and restore of an edited task; the size of every target.
+**Not verified:** a real phone (its keyboard over the sheet, Android's own back
+gesture), a screen reader, and the real Notion and Gemini.
+**Not built:** Hebrew date words in the parser, a public Notion template, filters
+for projects and tags. In a narrow window the note's buttons wrap into two rows,
+whose targets are about 33px high, and wrapped rows of chips about 35.
+
 **2026-11-17 — Bug hunt, second pass: the older code.**
 
 Gemini, voice, views, backup, settings and the connect form were re-read, and

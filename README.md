@@ -34,6 +34,7 @@ through no third party. The published site does count visits, anonymously: see
 | `10/1-15/1`, `10-15/1`, `20-27 dec`, `dec 28 - jan 3` | Due date: the first day of the range, or the last once it has begun |
 | `עד 10/11`, `ב-10/11`, `ב10.11` | Due date — the Hebrew preposition leaves the title with it |
 | `!` / `!!` (or more), as a word of their own | High / Urgent priority |
+| `!urgent`, `!high`, `!low` | That priority |
 | `asap`, `as soon as possible`, `top priority`, `now!` | Urgent, anywhere in the task |
 | `high priority` | High, anywhere |
 | `not urgent`, `non-urgent`, `not important`, `low priority`, `no rush` | Low, anywhere |
@@ -58,8 +59,9 @@ such as `31/02` are never rolled into another day.
 
 Whatever is left becomes the title, with the matched phrases removed — so
 `call the bank about the overdraft tomorrow` is titled *call the bank about the
-overdraft* and due tomorrow. Before you add it, a line under the box shows what
-will be saved.
+overdraft* and due tomorrow. Before you add it, the title that is left is shown
+under the box, with everything else that will be saved. (With AI on, Gemini may
+still take a date it finds out of the title.)
 
 With AI off, the app first goes through the categories you created: a task
 that names one — "take the car to the garage" when you have a **Car** category,
@@ -78,7 +80,7 @@ goes to Inbox and the line under the box offers **Pick or create a category**.
   matched. `#home` on "pay the electricity bill" means the household project,
   so the task is still Finance.
 
-## Adding, ticking and deleting
+## Adding, ticking, correcting and deleting
 
 - **Add** saves the task. While it saves, the button says *Saving…* and the box
   is read-only, then it clears for the next task. If the save fails, the text is
@@ -89,11 +91,18 @@ goes to Inbox and the line under the box offers **Pick or create a category**.
 - **✓** completes a task. It stays where it is, struck through, until 2 seconds
   pass without a tap on the list, so a wrong tap can be undone by tapping ✓
   again. Then it moves to **Done**.
-- **✕** deletes, after asking. With Notion the page goes to Notion's trash; on
-  the phone it is gone for good.
+- **Tap the title** to correct a task, or its date or priority chip. See
+  [Correcting a task](#correcting-a-task).
+- **Delete** is at the bottom of that sheet, and asks first. With Notion the
+  page goes to Notion's trash; on the phone it is gone for good.
 
-After each add, a line under the box says who filed the task and where: Gemini,
-or the keyword rules — and if Gemini failed, why. The task is saved either way.
+After each add, a line under the box names the task, its category and its date,
+and says who filed it: Gemini, or the keyword rules — and if Gemini failed, why.
+The task is saved either way. **Show** goes to the task in the list, in whichever
+view has it, and marks it for a moment. When no date was read, the line says
+that too and offers **Set date**, which opens the task's sheet at the date. With
+AI off that is every Hebrew date in words: the parser reads `25/12` in a Hebrew
+task, but not "מחר".
 
 ## The views
 
@@ -132,7 +141,9 @@ backup never deletes newer tasks.
 
 ### With Notion
 
-You need a free Notion account. No Node.js, no terminal.
+You need a free Notion account. No Node.js, no terminal. The app shows the same
+steps when you choose **Sync with Notion**, with the list of properties the
+database needs.
 
 #### 1. Create a Notion integration
 
@@ -159,8 +170,39 @@ exactly like a wrong database id.
 #### 4. Open the app and connect
 
 Open the site, choose **Sync with Notion**, paste the token and the database
-link, and press **Connect**. On a phone, use **Add to Home Screen** (iPhone) or
-**Install app** (Android) to get an icon and a full-screen window.
+link, and press **Connect**. The app reads the database once before it goes on.
+If the token is refused, the database cannot be found or a property is missing,
+it says what to fix and keeps what you pasted; nothing in Notion is changed. On
+a phone, use **Add to Home Screen** (iPhone) or **Install app** (Android) to get
+an icon and a full-screen window.
+
+## Correcting a task
+
+Tap a task's title and a sheet opens with everything the capture box may have
+guessed wrong: the title, the note, the due date and the priority. The date and
+priority chips open the same sheet, and a task with no date has a quiet **Add
+date** in the chip's place. **Today**, **Tomorrow**, **Next week** and **No
+date** are one tap; the field under them takes any other day. A finished task
+can be corrected too, from **Done**.
+
+- **Save** sends only what you changed. The title is saved as you write it: here
+  `friday` or `!!` is just text. The category stays as it is, even if the new
+  title would suggest another; tap the category to change that.
+- **Closing with unsaved changes asks first**, however you close it: *cancel*,
+  back, Escape or a tap outside.
+- **If the save fails, your changes are kept.** The red line at the top says why,
+  and its **Open** brings the sheet back with what you typed. If several tasks
+  are waiting, the line shows them one at a time, the newest first, and says how
+  many more there are. Until its changes are saved or discarded, a task's card
+  says **Changes not saved**; tap that to open them. If the app closes first,
+  the line is there again next time. ⏻ drops unsaved changes, and its question
+  says so.
+- **If the task changes somewhere else while the sheet is open** (in Notion, or
+  in another window), the fields you did not touch follow along. If it is
+  deleted there, the sheet says so and keeps your text on screen to copy.
+- **A reminder set for the evening before the due date, or the morning it is due,
+  moves with the date.** Any other reminder stays at its time. The sheet says
+  which before you save.
 
 ## Changing a task's category
 
@@ -212,7 +254,7 @@ does its own notifying.
 Out of the box, categories come from keyword rules in
 `src/lib/categorize/rules.ts` — instant, free, offline, English-only, and
 sometimes wrong. That is why, with AI off, a Hebrew task goes to Inbox unless
-a tag names its category.
+a tag names its category, and a date like "מחר" stays in its title.
 
 Press **✦ AI** in the header to add a free [Google AI Studio
 key](https://aistudio.google.com/apikey) and Gemini classifies instead, reading
@@ -302,8 +344,9 @@ Two things worth knowing:
   asks whether to forget the Gemini key and your custom categories too — say
   yes on a shared device. (The Gemini key alone can be removed any time with
   **Remove key** under **✦ AI**.) Tasks are never deleted: Notion keeps its
-  own, and phone-only tasks stay on the device. The one outside script the app
-  loads is Cloudflare's visit counter, below.
+  own, and phone-only tasks stay on the device. Changes to a task that could not
+  be saved yet are dropped, and ⏻ says how many before it does. The one outside
+  script the app loads is Cloudflare's visit counter, below.
 
 If that trade is wrong for you, the app can be put back behind a server — the
 token then lives in an environment variable and never reaches the browser. See
@@ -361,13 +404,14 @@ src/
   components/
     App.tsx             storage choice, connect screen or board; owns the credentials
     StorageChoice.tsx   first launch: this phone or Notion
-    ConnectForm.tsx     takes the Notion token, states where it is stored
+    ConnectForm.tsx     the Notion setup steps; checks the database, states where the token is stored
     TaskBoard.tsx       loads, shows and saves tasks through the repository
     QuickAdd.tsx        the capture box: live preview, voice, restored text
     AiSettings.tsx      Gemini key and model
     CategoryPicker.tsx  the sheet for moving a task or creating a category
     ReminderPicker.tsx  the sheet for setting, moving or removing a reminder
-    Sheet.tsx           the bottom sheet both of those open in
+    TaskSheet.tsx       the sheet for correcting or deleting a task
+    Sheet.tsx           the bottom sheet all three open in
     LocalBackup.tsx     back up and restore, phone-only mode
     TaskCard.tsx  ViewTabs.tsx  Chips.tsx  VoiceButton.tsx
     VisitCount.tsx      loads the visit counter, on the published site only
@@ -378,6 +422,8 @@ src/
     categories.ts       built-in and custom categories          (pure, tested)
     views.ts            focus scoring and grouping              (pure, tested)
     board-sync.ts       merges reads with saves still running   (pure, tested)
+    edit-task.ts        what the task sheet saves, and unsaved changes (tested)
+    save-problems.ts    which failed save the red line shows    (pure, tested)
     recategorize.ts     Sort with Gemini                        (tested)
     reminders.ts        reminder times, labels, calendar hand-off (pure, tested)
     notify.ts           notification permission and display
@@ -433,8 +479,9 @@ opens there. Each task's own ↗ opens that one task.
 
 ## Troubleshooting
 
-The app shows Notion's failures in a red banner rather than breaking, so the
-message on screen is the thing to read. The failures worth knowing about:
+The app shows Notion's failures in a red banner (or, while connecting, under the
+field they are about) rather than breaking, so the message on screen is the
+thing to read. The failures worth knowing about:
 
 | What you see | What it means |
 |---|---|
@@ -442,6 +489,7 @@ message on screen is the thing to read. The failures worth knowing about:
 | `Notion cannot find …` | Almost always the missing **Connections** step, not a wrong id. Notion reports anything an integration was never given access to as *not found*, never as *forbidden* — so "not found" usually means "not shared". |
 | The list loads, but every add, tick or change fails | The integration may read but not write. At [notion.so/my-integrations](https://www.notion.so/my-integrations) → your integration → **Capabilities**, turn on Read, Update and Insert content. |
 | `Could not reach Notion` | A network problem, not an auth one: no connection, or a VPN, proxy or firewall blocking `api.notion.com`. |
+| `The app can see that database, but it is not ready yet` | Shown when connecting: a property is missing, or has another name or type. The list under it says which. |
 | `Notion rejected the data` | The database schema does not match the table above — usually a property renamed by hand in Notion. |
 | `Notion is rate limiting` | Roughly 3 requests/second. Wait and retry. |
 | `This browser will not let the app save anything`, or the setup screen comes back every time | The browser is refusing to store anything. Private browsing usually causes this; try a normal window. |
@@ -459,6 +507,9 @@ with no page access looks exactly like a wrong id.
   app caches reads for 20 seconds and clears that cache on every write.
 - **Deleting** moves the Notion page to the trash. Nothing is destroyed, and you
   can restore it from Notion.
+- **Correcting a title or note** saves it as plain text. If you gave it bold text
+  or links in Notion, saving that field here takes them off. A field you leave
+  alone is not sent.
 - **Syncing.** Everything you do in the app reaches Notion immediately — there
   is no schedule. Edits made *in Notion* reach the app whenever you switch back
   to it (at most once every 10 seconds), or when you tap ↻. Nothing is fetched
@@ -468,7 +519,7 @@ with no page access looks exactly like a wrong id.
   phone share the same tasks, and each picks up the other's changes.
 - **Not built:** recurring tasks, multiple users, and reminders typed into the
   capture box ("remind me at 5") — a reminder is set from the task's 🔔.
-- **Switching storage never deletes anything.** The ⏻ button returns you to the
+- **Switching storage never deletes a task.** The ⏻ button returns you to the
   choice screen. Phone-only tasks stay on the device and come back if you pick
   phone-only again; they are not copied into Notion.
 - **Each browser connects separately.** The token lives on one device, so a

@@ -201,6 +201,28 @@ export function buildView(id: ViewId, tasks: Task[], now: Date = new Date()): Vi
   }
 }
 
+/** Is this task on screen in this view? */
+export function holds(view: ViewResult, id: string): boolean {
+  return view.groups.some((group) => group.tasks.some((task) => task.id === id));
+}
+
+/**
+ * The view to open to find one task: the day it belongs to if that is close,
+ * else All, under its category. Null when no view has it — finished too long
+ * ago, or no longer in the list.
+ */
+export function viewFor(id: string, tasks: Task[], now: Date): ViewId | null {
+  const dated = tasks.some((task) => task.id === id && task.due);
+  const order: ViewId[] = dated ? ['today', 'upcoming', 'categories', 'done'] : ['categories', 'done'];
+  return order.find((view) => holds(buildView(view, tasks, now), id)) ?? null;
+}
+
+/** A title to put inside a sentence; one that fills the screen is cut. */
+export function shortTitle(title: string, max = 90): string {
+  const letters = [...title];
+  return letters.length > max ? `${letters.slice(0, max - 1).join('').trimEnd()}…` : title;
+}
+
 export interface Counts {
   open: number;
   overdue: number;
