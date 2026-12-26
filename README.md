@@ -96,6 +96,9 @@ goes to Inbox and the line under the box offers **Pick or create a category**.
 
 After each add, a line under the box says who filed the task and where: Gemini,
 or the keyword rules — and if Gemini failed, why. The task is saved either way.
+When no date was read, the line says that too and offers **Set date**, which
+opens the task's sheet. With AI off that is every Hebrew date in words: the
+parser reads `25/12` in a Hebrew task, but not "מחר".
 
 ## The views
 
@@ -238,7 +241,7 @@ does its own notifying.
 Out of the box, categories come from keyword rules in
 `src/lib/categorize/rules.ts` — instant, free, offline, English-only, and
 sometimes wrong. That is why, with AI off, a Hebrew task goes to Inbox unless
-a tag names its category.
+a tag names its category, and a date like "מחר" stays in its title.
 
 Press **✦ AI** in the header to add a free [Google AI Studio
 key](https://aistudio.google.com/apikey) and Gemini classifies instead, reading

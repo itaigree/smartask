@@ -157,6 +157,12 @@ Delete moved into it, so the bell has its corner to itself.
   are stored as plain moments, so they are recognised by their time; the sheet
   says whether the reminder moves or stays before anything is saved.
 
+*A Hebrew date was dropped in silence with AI off.* The parser still does not
+read Hebrew date words; Gemini does, as before. The note under the
+box now says "No date was read" whenever a new task has none, whoever filed it,
+and its Set date opens the task sheet at the date. The note follows the task, so
+it goes once a date is set.
+
 **2026-11-17 — Bug hunt, second pass: the older code.**
 
 Gemini, voice, views, backup, settings and the connect form were re-read, and

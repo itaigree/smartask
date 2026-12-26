@@ -885,7 +885,8 @@ export default function TaskBoard({
 
       {lastCapture && (
         <CaptureNote
-          task={lastCapture.task}
+          // As it is now: its title or date may have been corrected since.
+          task={byId.get(lastCapture.task.id) ?? lastCapture.task}
           now={now}
           signal={lastCapture.signal}
           aiEnabled={aiEnabled}
@@ -894,6 +895,11 @@ export default function TaskBoard({
           onChoose={
             byId.get(lastCapture.task.id)?.category === 'Inbox'
               ? () => setEditingId(lastCapture.task.id)
+              : undefined
+          }
+          onSetDate={
+            byId.has(lastCapture.task.id)
+              ? () => setOpened({ task: byId.get(lastCapture.task.id)!, start: 'due' })
               : undefined
           }
           onDismiss={() => setLastCapture(null)}
@@ -1051,6 +1057,7 @@ function CaptureNote({
   aiEnabled,
   onOpenAi,
   onChoose,
+  onSetDate,
   onDismiss,
 }: {
   task: Task;
@@ -1060,6 +1067,8 @@ function CaptureNote({
   onOpenAi: () => void;
   /** Opens the category sheet for this task; given while it still sits in Inbox. */
   onChoose?: () => void;
+  /** Opens the task sheet at the date; given while the task is still in the list. */
+  onSetDate?: () => void;
   onDismiss: () => void;
 }) {
   const title = task.title;
@@ -1074,13 +1083,25 @@ function CaptureNote({
     </>
   ) : null;
 
+  // Whoever filed it, say so when no date was read: a Hebrew "מחר" left in the
+  // title, which only Gemini reads, is easy to miss, and the task would then
+  // never show in Today.
+  const undated = !task.due && task.status !== 'Done';
+  /** Gemini's reason, ending the sentence whether or not it came with a full stop. */
+  const why = signal.reason && (
+    <>
+      {' '}
+      — <bdi>{signal.reason.replace(/[.\s]+$/, '')}</bdi>
+    </>
+  );
+
   if (signal.source === 'gemini' && signal.created) {
     body = (
       <>
         ✦ None of your categories fitted <strong dir="auto">{title}</strong>, so Gemini created{' '}
         <strong dir="auto">{signal.category}</strong>
         {due}
-        {signal.reason ? ` — ${signal.reason}` : ''}. Tap the category on the task to change it.
+        {why}. Tap the category on the task to change it.
       </>
     );
   } else if (signal.source === 'gemini') {
@@ -1089,17 +1110,15 @@ function CaptureNote({
         ✦ Gemini filed <strong dir="auto">{title}</strong> under{' '}
         <strong>{signal.category}</strong>
         {due}
-        {signal.reason ? ` — ${signal.reason}` : ''}
+        {why}.
       </>
     );
   } else if (signal.fallbackReason) {
     tone = 'bad';
-    // Gemini was meant to find the date too. Say so when none was read: a
-    // Hebrew "מחר" left in the title is easy to miss.
     body = (
       <>
         Gemini failed, so keyword rules filed this under <strong>{signal.category}</strong>
-        {due ?? ', and no date was read'}. {signal.fallbackReason}
+        {due}. {signal.fallbackReason}
       </>
     );
   } else if (signal.category === 'Inbox' && !aiEnabled && !rulesCanRead(title)) {
@@ -1112,7 +1131,7 @@ function CaptureNote({
         <button type="button" className="link-button" onClick={onOpenAi}>
           Turn on ✦ AI
         </button>{' '}
-        to sort tasks in any language.
+        to sort tasks and read dates in any language.
       </>
     );
   } else if (signal.category === 'Inbox') {
@@ -1132,17 +1151,25 @@ function CaptureNote({
 
   // None of the categories fitted. With Gemini on it would have created one;
   // here the user is asked, with the sheet that lists them all and makes new ones.
-  const choose = onChoose && (
-    <button type="button" className="link-button capture-action" onClick={onChoose}>
-      Pick or create a category
-    </button>
-  );
+  const actions = [
+    undated && onSetDate && { label: 'Set date', onClick: onSetDate },
+    onChoose && { label: 'Pick or create a category', onClick: onChoose },
+  ].filter((action) => action !== false && action !== undefined);
 
   return (
     <div className={`capture-note ${tone}`} role="status">
       <span>
         {body}
-        {choose}
+        {undated && ' No date was read.'}
+        {actions.length > 0 && (
+          <span className="capture-actions">
+            {actions.map(({ label, onClick }) => (
+              <button key={label} type="button" className="link-button" onClick={onClick}>
+                {label}
+              </button>
+            ))}
+          </span>
+        )}
       </span>
       <button type="button" className="ghost-button" onClick={onDismiss} aria-label="Dismiss">
         ✕

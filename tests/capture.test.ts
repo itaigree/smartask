@@ -119,3 +119,12 @@ test('the classifier is told the user\'s "now", so relative dates resolve locall
   });
   assert.equal(seen?.getTime(), NOW.getTime());
 });
+
+test('with AI off a Hebrew date word is left in the title and sets no date', async () => {
+  // What the note under the box relies on to say that no date was read.
+  const words = await captureDraft('לקבוע תור לרופא מחר', NOW);
+  assert.equal(words.draft.due, null);
+  assert.equal(words.draft.title, 'לקבוע תור לרופא מחר');
+  const digits = await captureDraft('לקבוע תור לרופא 25/12', NOW);
+  assert.match(digits.draft.due ?? '', /-12-25$/);
+});

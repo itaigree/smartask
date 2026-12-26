@@ -987,5 +987,5 @@ button.chip.editable:hover { border-color: currentColor; }
 }
 .sheet-note a { color: var(--accent); font-weight: 550; }
 
-/* The offer to file a task nothing fitted, on its own line under the note. */
-.capture-action { display: block; margin-top: 4px; }
+/* What can be done about the task just added, on its own line under the note. */
+.capture-actions { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; }
