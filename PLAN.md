@@ -129,6 +129,45 @@ Later phases must not violate these:
 
 ## Status log
 
+**2026-12-26: Hebrew date words in the parser.**
+
+With AI off, "מחר" stayed in the title and the task had no date. `parse.ts` now
+reads the common Hebrew date words itself: today and its evening and night,
+tomorrow and the day after, weekdays by name and by letter, "in N days, weeks or
+months", next week and next month, and a day with a Hebrew month name. The
+README lists them. Each means what its English twin means, and sits next to it in
+the order of the rules, so a text with a word and a number is settled the same
+way in both languages.
+
+- **A wrong date is worse than a missed one, and more so in Hebrew**, where the
+  weekdays are also "first", "second", "third", and "the day" and "this evening"
+  are parts of ordinary nouns. A phrase is read only when nothing beside it says
+  otherwise, and one that is not read stays whole, so that it can still be read
+  by a person or by Gemini. "יום שלישי הבא" is left alone on purpose: people do
+  not agree on which Tuesday it is.
+- **"every" sets no date in Hebrew.** In English "every monday" is due on Monday
+  and "every" stays in the title. "כל" on its own would make no sense there.
+- **"A week before 25/12" sets no date**, in Hebrew, also with a number: it used to
+  give the 25th.
+- **"ביום שלישי ב-9.10" is a time**, unless 9 October is that Tuesday.
+- **Vowel points and invisible direction marks** are skipped when matching and
+  kept in the title.
+- **What the app says.** The note under the box says that the keyword rules only
+  sort tasks in English, and mentions dates only when none was read. With the
+  voice language set to Hebrew, the hint and the example in the box are in Hebrew.
+
+Known misses, accepted: "עד סוף היום", a weekday without "יום" ("בחמישי"), and
+"הערב" or "הלילה" right after a noun that ends in ת, which may own it: "לסיים את
+המצגת הערב" looks just like "משמרת הלילה".
+
+Verified: 343 unit tests, also with the clock in Auckland and Los Angeles, among
+them each Hebrew phrase against its English twin on every weekday and over a
+month's end, a year's end and a leap day; the parser before and after on 122,262
+texts without Hebrew date words, with no difference; and in the running app, at
+320, 390 and 1280 px, in both themes, with Gemini off, on and failing (a fake):
+the preview, the note, Set date, and the tasks after a reload.
+**Not verified:** a real phone, dictated Hebrew, and the real Gemini.
+
 **2026-12-26 — Repairs to those fixes, after an independent review.**
 
 The review drove the built app and found nine problems, eight of them made by
@@ -237,9 +276,10 @@ Escape and the backdrop with unsaved changes; every refusal of the connect form;
 backup and restore of an edited task; the size of every target.
 **Not verified:** a real phone (its keyboard over the sheet, Android's own back
 gesture), a screen reader, and the real Notion and Gemini.
-**Not built:** Hebrew date words in the parser, a public Notion template, filters
-for projects and tags. In a narrow window the note's buttons wrap into two rows,
-whose targets are about 33px high, and wrapped rows of chips about 35.
+**Not built:** Hebrew date words in the parser (built since, see the top entry), a
+public Notion template, filters for projects and tags. In a narrow window the
+note's buttons wrap into two rows, whose targets are about 33px high, and wrapped
+rows of chips about 35.
 
 **2026-11-17 — Bug hunt, second pass: the older code.**
 

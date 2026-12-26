@@ -47,9 +47,9 @@ export async function captureDraft(
   });
 
   // The local parser is deterministic and tested, so a date it found always
-  // wins. An AI-extracted date only fills the gap — "ביום שלישי הבא", say, which
-  // the parser leaves alone — and brings its cleaned title with it, so the date
-  // words leave the title.
+  // wins. An AI-extracted date only fills the gap ("ביום שלישי הבא", say,
+  // which the parser leaves alone) and brings its cleaned title with it, so the
+  // date words leave the title.
   let { title, due } = parsed;
   if (!due && signal.extracted?.due) {
     due = signal.extracted.due;

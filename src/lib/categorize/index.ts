@@ -19,8 +19,9 @@ export interface CategorySignal {
    */
   created?: boolean;
   /**
-   * Structure an AI found that the local parser could not — a date in words it does not read.
-   * Already validated by the classifier; capture only uses it to fill gaps.
+   * Structure an AI found that the local parser could not, such as a date in
+   * words it does not read. Already validated by the classifier; capture only
+   * uses it to fill gaps.
    */
   extracted?: {
     /** `YYYY-MM-DD`, or null when the task names no date. */

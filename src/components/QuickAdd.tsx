@@ -195,9 +195,9 @@ export default function QuickAdd({
           readOnly={listening || busy}
           placeholder={
             // One short example in the language the user speaks: two did not
-            // fit a phone-width box.
+            // fit a phone-width box. A long Hebrew one loses its first word.
             speechLang === 'he-IL'
-              ? 'לשלם חשבון חשמל מחר'
+              ? 'לשלם חשמל מחר'
               : 'Pay rent friday !! #home @bills'
           }
           aria-label="New task"

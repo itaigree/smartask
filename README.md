@@ -33,6 +33,8 @@ through no third party. The published site does count visits, anonymously: see
 | `25.12` | Due date at the start, after `by` or `on`, or in Hebrew. After another English word it stays in the title (`python 3.12`). |
 | `10/1-15/1`, `10-15/1`, `20-27 dec`, `dec 28 - jan 3` | Due date: the first day of the range, or the last once it has begun |
 | `עד 10/11`, `ב-10/11`, `ב10.11` | Due date — the Hebrew preposition leaves the title with it |
+| `היום`, `הערב`, `הלילה`, `מחר`, `מחרתיים`, `ביום שלישי`, `יום ג׳`, `יום שישי הקרוב`, `בשבת`, `בעוד 3 ימים`, `בעוד שבועיים`, `בעוד חודש`, `בשבוע הבא`, `חודש הבא` | Due date, the same day as in English. `ב`, `ל`, `עד` and `לפני` before it leave the title too (`עד מחר`, `לפני יום שישי`). |
+| `25 בדצמבר`, `ה-3 במרץ`, `25 בדצמבר 2027`, `20-27 בדצמבר` | Due date, by the same rules as `dec 25` and `20-27 dec` |
 | `!` / `!!` (or more), as a word of their own | High / Urgent priority |
 | `!urgent`, `!high`, `!low` | That priority |
 | `asap`, `as soon as possible`, `top priority`, `now!` | Urgent, anywhere in the task |
@@ -47,6 +49,18 @@ through no third party. The published site does count visits, anonymously: see
 `next friday` is the one a week after that. `friday next week` is the Friday of
 the week that starts next Sunday. `two weeks from friday` counts from that day;
 with a count the parser cannot read (`a few weeks from friday`) it sets no date.
+
+Hebrew is read only where it can mean one day. These stay whole in the title,
+with no date:
+
+- `ביום שלישי הבא`: to some it is the coming Tuesday, to others the one after.
+  `ביום שלישי הקרוב` and `ביום שלישי בשבוע הבא` are read.
+- A weekday without `יום`: `בחמישי` is also "in the fifth". `בשבת` is read.
+- Every week (`כל יום שלישי`), two days in one (`היום או מחר`, `מיום ראשון עד
+  יום חמישי`) and a count from another day (`שבוע לפני 25/12`).
+- Words that only look like a date: `כל היום`, `סדר היום`, `ארוחת הערב`,
+  `יום שני של החג`, `לשבת עם דני`, `עוד שבוע`.
+- The day something is moved to: `לדחות את הפגישה למחר`.
 
 The box is a single line, so a pasted line break becomes a space and does not
 start a note. Use ` // ` for that: `renew passport // last time it took 3 weeks`.
@@ -100,9 +114,7 @@ After each add, a line under the box names the task, its category and its date,
 and says who filed it: Gemini, or the keyword rules — and if Gemini failed, why.
 The task is saved either way. **Show** goes to the task in the list, in whichever
 view has it, and marks it for a moment. When no date was read, the line says
-that too and offers **Set date**, which opens the task's sheet at the date. With
-AI off that is every Hebrew date in words: the parser reads `25/12` in a Hebrew
-task, but not "מחר".
+that too and offers **Set date**, which opens the task's sheet at the date.
 
 ## The views
 
@@ -254,7 +266,8 @@ does its own notifying.
 Out of the box, categories come from keyword rules in
 `src/lib/categorize/rules.ts` — instant, free, offline, English-only, and
 sometimes wrong. That is why, with AI off, a Hebrew task goes to Inbox unless
-a tag names its category, and a date like "מחר" stays in its title.
+a tag or one of your own categories fits it. Its date is still read, if it is
+[one the capture box understands](#what-the-capture-box-understands).
 
 Press **✦ AI** in the header to add a free [Google AI Studio
 key](https://aistudio.google.com/apikey) and Gemini classifies instead, reading
@@ -267,10 +280,10 @@ those and costs nothing.
   in the same panel, and **Test it** runs a real classification so you can see
   it work.
 - **Any language, dates included.** Gemini classifies by meaning, so Hebrew (or
-  anything else) works, and it also finds the due date — "מחר", "ביום שלישי",
-  "בעוד שבוע" — taking the date words out of the title. A date the parser
-  already understood (English "friday", "25/12") always wins; Gemini only fills
-  the gap. Gemini's title is used only if it is your text with one short run of
+  anything else) works, and it also finds the due dates the parser leaves
+  ("ביום שלישי הבא", "end of the month"), taking the date words out of the
+  title. A date the parser already understood ("friday", "מחר", "25/12") always
+  wins; Gemini only fills the gap. Gemini's title is used only if it is your text with one short run of
   words — the date — cut out, and never a "not"; otherwise your own wording is
   kept and only the date is taken.
 - **Your categories first, a new one only when nothing fits.** Before filing a

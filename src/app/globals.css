@@ -216,6 +216,9 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
   font-size: 12px;
 }
 
+/* Monospace fonts have no Hebrew of their own; what stands in for it may not match. */
+.hint code:lang(he) { font-family: inherit; }
+
 /* ---------------- tabs ---------------- */
 
 /* The tabs wrap rather than scroll: a strip that scrolls sideways hid Done
