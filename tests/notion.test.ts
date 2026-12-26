@@ -356,3 +356,19 @@ test('a database is checked property by property before the app connects to it',
     { name: 'Due', type: 'Date', found: { name: 'Due', type: 'Text' } },
   ]);
 });
+
+test('the title is only ever renamed: Notion cannot make another property the title, nor the title another', () => {
+  const ready = Object.fromEntries(
+    Object.entries(SCHEMA).map(([name, definition]) => [name, { type: Object.keys(definition)[0] }]),
+  );
+  const { Name: title, Note: note, ...rest } = ready;
+  // "Name" is taken by a Text property, so it has to give the name up first.
+  assert.deepEqual(schemaProblems({ ...rest, Note: note, Task: title, Name: { type: 'rich_text' } }), [
+    { name: 'Name', type: 'Title', found: { name: 'Task', type: 'Title' }, taken: 'Text' },
+  ]);
+  // The title sits under another name the app needs: once renamed, that one is missing.
+  assert.deepEqual(schemaProblems({ ...rest, Note: title }), [
+    { name: 'Name', type: 'Title', found: { name: 'Note', type: 'Title' } },
+    { name: 'Note', type: 'Text', found: null },
+  ]);
+});

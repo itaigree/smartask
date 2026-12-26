@@ -28,9 +28,17 @@ function problemOf(error: unknown): Problem {
   return { field: aboutLink ? 'database' : null, text };
 }
 
-function Fix({ name, type, found }: SchemaProblem) {
+function Fix({ name, type, found, taken }: SchemaProblem) {
   if (!found) {
     return <>Add a property named <strong>{name}</strong>, of type {type}.</>;
+  }
+  if (taken) {
+    return (
+      <>
+        Rename your {taken} property <strong>{name}</strong> to something else, then rename{' '}
+        <strong><bdi>{found.name}</bdi></strong> to <strong>{name}</strong>.
+      </>
+    );
   }
   if (found.name !== name) {
     return <>Rename <strong><bdi>{found.name}</bdi></strong> to <strong>{name}</strong>.</>;
