@@ -4,6 +4,14 @@ import { useLayoutEffect, useRef } from 'react';
 import { useCloseOnBack } from './useCloseOnBack.ts';
 
 /**
+ * The second press of a double click or double tap on a card was aimed at the
+ * card, but it lands on the sheet the first one opened: on the dimmed area,
+ * which would close it again, or on a choice, which would change the task.
+ * Presses this soon after opening are ignored.
+ */
+const OPEN_GUARD_MS = 400;
+
+/**
  * A sheet that slides up from the bottom — the natural reach on a phone — for
  * one task: its category, its reminder, the task itself.
  *
@@ -35,6 +43,9 @@ export default function Sheet({
   const sheetRef = useRef<HTMLDialogElement>(null);
   /** Did this press start on the dimmed area? Dragging a selection out of a field ends there too. */
   const pressedOutside = useRef(false);
+  const openedAt = useRef(0);
+  /** Did this press come too soon to have been aimed at the sheet? */
+  const early = useRef(false);
 
   // Android's back gesture closes the sheet, not the app.
   useCloseOnBack(true, onClose);
@@ -53,6 +64,7 @@ export default function Sheet({
     const neighbours = at < 0 ? [] : [cards[at + 1], cards[at - 1]];
     sheet.showModal();
     sheet.focus();
+    openedAt.current = performance.now();
     return () => {
       if (sheet.open) sheet.close();
       // Focus goes back to the control that opened the sheet. If the change
@@ -85,12 +97,23 @@ export default function Sheet({
     );
   }
 
+  function dropEarly(event: React.MouseEvent) {
+    if (!early.current || !event.detail) return; // no detail: a key, not a press
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
   return (
     <dialog
       className="sheet"
       aria-label={label}
       tabIndex={-1}
       ref={sheetRef}
+      onPointerDownCapture={() => {
+        early.current = performance.now() - openedAt.current < OPEN_GUARD_MS;
+      }}
+      onMouseDownCapture={dropEarly}
+      onClickCapture={dropEarly}
       onPointerDown={(event) => {
         pressedOutside.current = outside(event);
       }}

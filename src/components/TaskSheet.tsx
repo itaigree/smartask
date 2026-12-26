@@ -57,6 +57,7 @@ export default function TaskSheet({
   const dateRef = useRef<HTMLInputElement>(null);
   const dueRef = useRef<HTMLDivElement>(null);
   const priorityRef = useRef<HTMLDivElement>(null);
+  const problemRef = useRef<HTMLParagraphElement>(null);
 
   // Read on every render rather than held: a sheet left open past midnight
   // must not offer yesterday as "Today".
@@ -79,8 +80,14 @@ export default function TaskSheet({
   useLayoutEffect(() => {
     const row = start === 'due' ? dueRef.current : start === 'priority' ? priorityRef.current : null;
     const at = row?.querySelector('[aria-pressed="true"]') ?? row?.querySelector('button');
-    (at as HTMLElement | null | undefined)?.focus();
+    (at as HTMLElement | null | undefined)?.focus({ preventScroll: true });
+    // The whole row, not only the choice in focus: on a narrow phone it is two lines.
+    row?.scrollIntoView({ block: 'nearest' });
   }, []);
+  // The message comes under its field, where a sheet that scrolls may end.
+  useLayoutEffect(() => {
+    problemRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [problem]);
   useLayoutEffect(() => grow(titleRef.current), [title]);
   useLayoutEffect(() => grow(noteRef.current), [note]);
 
@@ -111,7 +118,7 @@ export default function TaskSheet({
     problem?.field === field ? { 'aria-invalid': true, 'aria-describedby': `${id}-problem` } : {};
   const problemUnder = (field: TaskField) =>
     problem?.field === field && (
-      <p className="note bad" role="alert" id={`${id}-problem`}>
+      <p className="note bad" role="alert" id={`${id}-problem`} ref={problemRef}>
         {problem.text}
       </p>
     );
