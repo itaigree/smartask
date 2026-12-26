@@ -109,8 +109,9 @@ export default function Sheet({
       aria-label={label}
       tabIndex={-1}
       ref={sheetRef}
-      onPointerDownCapture={() => {
-        early.current = performance.now() - openedAt.current < OPEN_GUARD_MS;
+      onPointerDownCapture={(event) => {
+        // When the finger came down, not when a busy phone got round to it.
+        early.current = event.nativeEvent.timeStamp - openedAt.current < OPEN_GUARD_MS;
       }}
       onMouseDownCapture={dropEarly}
       onClickCapture={dropEarly}
