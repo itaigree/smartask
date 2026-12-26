@@ -5,13 +5,14 @@ import type { Task } from '../lib/types.ts';
 import { isRinging, reminderLabel } from '../lib/reminders.ts';
 import { daysUntilDue } from '../lib/views.ts';
 import {
-  AddDateChip, CategoryChip, DueChip, PriorityChip, ProjectChip, ReminderChip, TagChip,
+  AddDateChip, CategoryChip, DueChip, PriorityChip, ProjectChip, ReminderChip, TagChip, UnsavedChip,
 } from './Chips.tsx';
 
 export default function TaskCard({
   task,
   now,
   found = false,
+  unsaved = false,
   onOpen,
   onEditCategory,
   onEditReminder,
@@ -21,6 +22,8 @@ export default function TaskCard({
   now: Date;
   /** Marked for a moment, after Show brought the user to it. */
   found?: boolean;
+  /** Corrections to it were typed and are still not saved. */
+  unsaved?: boolean;
   /** Opens the task sheet, at the field that was tapped. */
   onOpen: (task: Task, field: TaskField) => void;
   /** Opens the category picker for this task. */
@@ -72,6 +75,7 @@ export default function TaskCard({
         </div>
 
         <div className="card-meta">
+          {unsaved && <UnsavedChip title={task.title} onClick={() => onOpen(task, 'title')} />}
           <CategoryChip
             category={task.category}
             onClick={onEditCategory ? () => onEditCategory(task) : undefined}

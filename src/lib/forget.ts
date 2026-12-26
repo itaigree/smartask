@@ -44,6 +44,12 @@ export function forgetQuestion(left: LeftBehind, keptTasks = false): string | nu
   );
 }
 
+/** What ⏻'s first question adds when it is about to drop changes that were never saved. */
+export function unsavedWarning(tasks: number): string {
+  if (tasks === 0) return '';
+  return `\n\nChanges to ${tasks} ${tasks === 1 ? 'task' : 'tasks'} that are not saved yet will be lost.`;
+}
+
 /**
  * The text of a task that was still saving when the app closed (QuickAdd puts
  * it back in the box next time), and changes to saved tasks that were not saved

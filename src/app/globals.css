@@ -414,7 +414,8 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
 }
 
 .chip.due.soon { background: var(--accent-soft); color: var(--accent); }
-.chip.due.late { background: var(--danger-soft); color: var(--danger); }
+.chip.due.late,
+.chip.unsaved { background: var(--danger-soft); color: var(--danger); }
 /* An offer, not a fact about the task: an outline, with no fill. */
 button.chip.due.add { background: none; border-color: var(--border); }
 .chip.priority.Urgent { background: var(--danger-soft); color: var(--danger); }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  forgetDeviceSettings, forgetQuestion, forgetReminderRecord, leftBehind,
+  forgetDeviceSettings, forgetQuestion, forgetReminderRecord, leftBehind, unsavedWarning,
 } from '../src/lib/forget.ts';
 import { ANNOUNCED_KEY } from '../src/lib/reminders.ts';
 import { loadGeminiConfig } from '../src/lib/config.ts';
@@ -80,4 +80,10 @@ test('leaving forgets which reminders this device notified about, and nothing el
     assert.equal(readTasks(window.localStorage).length, 1, 'tasks are never touched');
   });
   forgetReminderRecord(); // no browser storage: no crash
+});
+
+test('⏻ says which unsaved changes it will drop, and nothing when there are none', () => {
+  assert.equal(unsavedWarning(0), '');
+  assert.match(unsavedWarning(1), /Changes to 1 task that are not saved yet will be lost\./);
+  assert.match(unsavedWarning(3), /Changes to 3 tasks that/);
 });

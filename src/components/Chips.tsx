@@ -99,6 +99,10 @@ export function dueLabel(due: string, daysAway: number | null): string {
   if (daysAway <= 6) {
     return new Date(due + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long' });
   }
+  return calendarDay(due, daysAway);
+}
+
+function calendarDay(due: string, daysAway: number): string {
   const date = new Date(due + 'T00:00:00');
   const today = new Date(date.getFullYear(), date.getMonth(), date.getDate() - daysAway);
   return date.toLocaleDateString(undefined, {
@@ -107,6 +111,14 @@ export function dueLabel(due: string, daysAway: number | null): string {
     // A date that has passed this year means the next one: say so.
     ...(date.getFullYear() === today.getFullYear() ? {} : { year: 'numeric' }),
   });
+}
+
+/** The same inside a sentence, after "due": "tomorrow", and a day long gone by its date. */
+export function dueInSentence(due: string, daysAway: number | null): string {
+  if (daysAway === null) return due;
+  if (daysAway < -1) return calendarDay(due, daysAway);
+  const label = dueLabel(due, daysAway);
+  return daysAway <= 1 ? label.toLowerCase() : label;
 }
 
 export function DueChip({
@@ -140,6 +152,23 @@ export function DueChip({
     >
       <bdi>{label}</bdi>
       <span className="chip-caret" aria-hidden="true">▾</span>
+    </button>
+  );
+}
+
+/**
+ * On a task whose corrections were not saved. The card shows the task as it is
+ * stored, so without this nothing in the list says that newer text is waiting.
+ */
+export function UnsavedChip({ title, onClick }: { title: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      className="chip unsaved editable"
+      onClick={onClick}
+      aria-label={`Changes not saved: ${title}. Tap to open them.`}
+    >
+      Changes not saved
     </button>
   );
 }
