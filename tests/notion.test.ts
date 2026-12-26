@@ -6,6 +6,7 @@ import {
 } from '../src/lib/notion-mapping.ts';
 import { addDays, toISODate } from '../src/lib/parse.ts';
 import { buildView } from '../src/lib/views.ts';
+import { REQUIRED_PROPERTIES, schemaProblems } from '../src/lib/notion-mapping.ts';
 import { CATEGORIES, PRIORITIES, STATUSES, type NewTask } from '../src/lib/types.ts';
 
 function page(properties: Record<string, unknown>, extra: Record<string, unknown> = {}) {
@@ -324,4 +325,34 @@ test('setting and removing a reminder touch only the Reminder property', () => {
   // Any other change leaves it out, so old databases keep saving.
   assert.equal(PROPS.reminder in patchToProperties({ status: 'Done' }), false);
   assert.equal(PROPS.reminder in patchToProperties({ category: 'Work' }), false);
+});
+
+test('the connect form lists every property the schema needs, by the type Notion calls it', () => {
+  assert.deepEqual(
+    REQUIRED_PROPERTIES.map((p) => `${p.name}: ${p.type}`),
+    ['Name: Title', 'Category: Select', 'Priority: Select', 'Status: Select', 'Due: Date', 'Project: Text',
+      'Tags: Multi-select', 'Note: Text', 'Completed: Date'],
+  );
+});
+
+test('a database is checked property by property before the app connects to it', () => {
+  const ready = Object.fromEntries(
+    Object.entries(SCHEMA).map(([name, definition]) => [name, { type: Object.keys(definition)[0] }]),
+  );
+  assert.deepEqual(schemaProblems(ready), [], 'made by hand or by the setup script; no Reminder needed');
+  assert.deepEqual(schemaProblems({ ...ready, Extra: { type: 'checkbox' }, Note: { type: 'text' } }), []);
+  assert.equal(schemaProblems({}).length, REQUIRED_PROPERTIES.length);
+
+  const { Tags: _missing, Due: due, Name: name, ...rest } = ready;
+  const found = schemaProblems({ ...rest, Task: name, ' due': due, Status: { type: 'status' } });
+  assert.deepEqual(found, [
+    { name: 'Name', type: 'Title', found: { name: 'Task', type: 'Title' } },
+    { name: 'Status', type: 'Select', found: { name: 'Status', type: 'Status' } },
+    { name: 'Due', type: 'Date', found: { name: ' due', type: 'Date' } },
+    { name: 'Tags', type: 'Multi-select', found: null },
+  ]);
+  // The right name on the wrong type is what is reported, even with a near-twin beside it.
+  assert.deepEqual(schemaProblems({ ...ready, Due: { type: 'rich_text' }, due: { type: 'date' } }), [
+    { name: 'Due', type: 'Date', found: { name: 'Due', type: 'Text' } },
+  ]);
 });

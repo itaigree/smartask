@@ -48,6 +48,49 @@ export const OPTIONAL_SCHEMA = {
   [PROPS.reminder]: { date: {} },
 } as const;
 
+/** What Notion's own screens call the property types the schema uses. */
+const TYPE_LABELS: Record<string, string> = {
+  title: 'Title', select: 'Select', date: 'Date', rich_text: 'Text', text: 'Text',
+  multi_select: 'Multi-select',
+};
+const typeLabel = (type: string) =>
+  TYPE_LABELS[type] ?? (type.charAt(0).toUpperCase() + type.slice(1)).replace(/_/g, ' ');
+
+/** The properties a tasks database must have, as shown to someone making one by hand. */
+export const REQUIRED_PROPERTIES = Object.entries(SCHEMA).map(([name, definition]) => ({
+  name,
+  type: typeLabel(Object.keys(definition)[0]),
+}));
+
+/**
+ * One thing to put right in a database before the app can use it. `found` is
+ * the property that is there instead: under another name when it only has to be
+ * renamed, under the right one when its type is wrong; null when there is none.
+ */
+export interface SchemaProblem {
+  name: string;
+  type: string;
+  found: { name: string; type: string } | null;
+}
+
+/**
+ * What a database still lacks. A missing optional property is not a problem
+ * (PLAN.md decision 9), nor is a missing select option.
+ */
+export function schemaProblems(actual: Record<string, { type?: string }>): SchemaProblem[] {
+  const here = Object.entries(actual).map(([name, p]) => ({ name, type: typeLabel(p?.type ?? '') }));
+  const plain = (name: string) => name.trim().toLowerCase();
+  return REQUIRED_PROPERTIES.flatMap(({ name, type }): SchemaProblem[] => {
+    const same = here.find((p) => p.name === name);
+    if (same?.type === type) return [];
+    // "due" for "Due", or the title under another name: rename it, don't add a second.
+    const close = here.find(
+      (p) => p.type === type && p.name !== name && (plain(p.name) === plain(name) || type === 'Title'),
+    );
+    return [{ name, type, found: (same ? null : close) ?? same ?? null }];
+  });
+}
+
 /* ------------------------------------------------------------------ *
  * Reading: Notion page -> Task
  * ------------------------------------------------------------------ */

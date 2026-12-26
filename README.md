@@ -137,7 +137,9 @@ backup never deletes newer tasks.
 
 ### With Notion
 
-You need a free Notion account. No Node.js, no terminal.
+You need a free Notion account. No Node.js, no terminal. The app shows the same
+steps when you choose **Sync with Notion**, with the list of properties the
+database needs.
 
 #### 1. Create a Notion integration
 
@@ -164,8 +166,11 @@ exactly like a wrong database id.
 #### 4. Open the app and connect
 
 Open the site, choose **Sync with Notion**, paste the token and the database
-link, and press **Connect**. On a phone, use **Add to Home Screen** (iPhone) or
-**Install app** (Android) to get an icon and a full-screen window.
+link, and press **Connect**. The app reads the database once before it goes on.
+If the token is refused, the database cannot be found or a property is missing,
+it says what to fix and keeps what you pasted; nothing in Notion is changed. On
+a phone, use **Add to Home Screen** (iPhone) or **Install app** (Android) to get
+an icon and a full-screen window.
 
 ## Correcting a task
 
@@ -390,7 +395,7 @@ src/
   components/
     App.tsx             storage choice, connect screen or board; owns the credentials
     StorageChoice.tsx   first launch: this phone or Notion
-    ConnectForm.tsx     takes the Notion token, states where it is stored
+    ConnectForm.tsx     the Notion setup steps; checks the database, states where the token is stored
     TaskBoard.tsx       loads, shows and saves tasks through the repository
     QuickAdd.tsx        the capture box: live preview, voice, restored text
     AiSettings.tsx      Gemini key and model
@@ -464,8 +469,9 @@ opens there. Each task's own ↗ opens that one task.
 
 ## Troubleshooting
 
-The app shows Notion's failures in a red banner rather than breaking, so the
-message on screen is the thing to read. The failures worth knowing about:
+The app shows Notion's failures in a red banner (or, while connecting, under the
+field they are about) rather than breaking, so the message on screen is the
+thing to read. The failures worth knowing about:
 
 | What you see | What it means |
 |---|---|
@@ -473,6 +479,7 @@ message on screen is the thing to read. The failures worth knowing about:
 | `Notion cannot find …` | Almost always the missing **Connections** step, not a wrong id. Notion reports anything an integration was never given access to as *not found*, never as *forbidden* — so "not found" usually means "not shared". |
 | The list loads, but every add, tick or change fails | The integration may read but not write. At [notion.so/my-integrations](https://www.notion.so/my-integrations) → your integration → **Capabilities**, turn on Read, Update and Insert content. |
 | `Could not reach Notion` | A network problem, not an auth one: no connection, or a VPN, proxy or firewall blocking `api.notion.com`. |
+| `The app can see that database, but it is not ready yet` | Shown when connecting: a property is missing, or has another name or type. The list under it says which. |
 | `Notion rejected the data` | The database schema does not match the table above — usually a property renamed by hand in Notion. |
 | `Notion is rate limiting` | Roughly 3 requests/second. Wait and retry. |
 | `This browser will not let the app save anything`, or the setup screen comes back every time | The browser is refusing to store anything. Private browsing usually causes this; try a normal window. |

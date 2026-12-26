@@ -163,6 +163,15 @@ box now says "No date was read" whenever a new task has none, whoever filed it,
 and its Set date opens the task sheet at the date. The note follows the task, so
 it goes once a date is set.
 
+*Connecting Notion could not be finished from the app.* The form took for granted
+a database a new user does not have. It is now three numbered steps, with the
+property names and types read from `SCHEMA`, and a link to the README's setup
+section (there is no public template to point to). Connect reads the database's
+schema once (`checkDatabase`) before the form is left, and says what is missing,
+misnamed or of the wrong type, under the field it is about. Everything typed
+stays. Nothing is written to Notion, and the credentials are saved only once the
+check has passed.
+
 **2026-11-17 — Bug hunt, second pass: the older code.**
 
 Gemini, voice, views, backup, settings and the connect form were re-read, and

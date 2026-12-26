@@ -57,7 +57,7 @@ export default function StorageChoice({
             <strong>Sync with Notion</strong>
             <span>
               Tasks go into a Notion database you own — see and edit them on any device. Needs a
-              free Notion account.
+              free Notion account and a one-time setup.
             </span>
           </span>
         </button>

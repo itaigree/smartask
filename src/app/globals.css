@@ -492,7 +492,30 @@ button.chip.due.add { background: none; border-color: var(--border); }
 
 .connect-form { display: flex; flex-direction: column; margin-top: 18px; }
 
+.connect-form ol { margin: 0; }
+.connect-form li { margin-bottom: 22px; }
+.connect-form li::marker { font-weight: 650; }
+.connect-form h3 { margin: 0; font-size: 15.5px; }
+.connect-form li p { margin: 4px 0 10px; }
+
+/* The property list to copy into Notion: name, then type. */
+.properties { margin: 0 0 10px; font-size: 14px; max-width: 280px; }
+.properties div {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+}
+.properties dt { font-weight: 600; }
+.properties dd { margin: 0; color: var(--muted); }
+
+.connect-form .note { margin: 8px 0 0; }
+.connect-form > .note { margin: 0 0 12px; }
+.connect-form .note ul { margin: 6px 0; padding-left: 18px; }
+.connect-form .note li { margin-bottom: 4px; }
+
 .connect-form label {
+  display: block;
   font-size: 13px;
   font-weight: 650;
   margin-bottom: 5px;
@@ -512,6 +535,8 @@ button.chip.due.add { background: none; border-color: var(--border); }
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.connect-form input[aria-invalid] { border-color: var(--danger); }
+
 .field-hint {
   font-size: 12.5px;
   color: var(--muted);
@@ -527,6 +552,8 @@ button.chip.due.add { background: none; border-color: var(--border); }
   color: #fff;
   font-weight: 600;
 }
+
+.primary-button[aria-disabled="true"] { opacity: 0.45; cursor: default; }
 
 .disclosure {
   margin-top: 24px;

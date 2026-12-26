@@ -3,6 +3,7 @@
 // and notion-errors.ts and never this file.)
 import { Client } from '@notionhq/client';
 import type { NotionConfig } from './config.ts';
+import { schemaProblems, type SchemaProblem } from './notion-mapping.ts';
 
 export {
   PROPS, SCHEMA, OPTIONAL_SCHEMA, pageToTask, newTaskToProperties, patchToProperties, listFilter,
@@ -47,6 +48,19 @@ export async function getDataSourceId(client: Client, databaseId: string): Promi
 
   dataSourceIds.set(databaseId, first);
   return first;
+}
+
+/**
+ * Look at the database once, before the app is connected to it: that the token
+ * works, that the integration can see it, and what its properties still lack.
+ * Throws what Notion answered when it cannot be read. Changes nothing there.
+ */
+export async function checkDatabase(config: NotionConfig): Promise<SchemaProblem[]> {
+  const client = createClient(config);
+  const source = await client.dataSources.retrieve({
+    data_source_id: await getDataSourceId(client, config.databaseId),
+  });
+  return schemaProblems((source as { properties?: Record<string, { type?: string }> }).properties ?? {});
 }
 
 export function forgetDataSources(): void {
