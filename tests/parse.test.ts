@@ -607,3 +607,19 @@ test('a hyphenated word is not cut in half', () => {
   assert.deepEqual(read('פגישה ב-friday'), ['פגישה', '2026-12-25', 'Normal']);
   assert.deepEqual(read('non-urgent email'), ['email', null, 'Low']);
 });
+
+test('!high, !urgent and !low name the priority, as whole words of their own', () => {
+  const read = (text: string) => {
+    const { title, priority } = parseTask(text, NOW);
+    return [title, priority];
+  };
+  assert.deepEqual(read('pay rent !high'), ['pay rent', 'High']);
+  assert.deepEqual(read('!Urgent call the bank'), ['call the bank', 'Urgent']);
+  assert.deepEqual(read('sort photos !LOW @home'), ['sort photos', 'Low']);
+  assert.deepEqual(read('לשלם חשמל !high'), ['לשלם חשמל', 'High']);
+  assert.deepEqual(read('pay rent !!low'), ['pay rent', 'Low'], 'the word is what counts');
+  assert.deepEqual(read('read about !highlights'), ['read about !highlights', 'Normal']);
+  assert.deepEqual(read('fix a!high'), ['fix a!high', 'Normal']);
+  assert.deepEqual(read('pay rent !'), ['pay rent', 'High']);
+  assert.deepEqual(read('pay rent !!'), ['pay rent', 'Urgent']);
+});

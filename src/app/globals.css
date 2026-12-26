@@ -166,6 +166,28 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
 
 .quickadd button[type="submit"]:disabled { opacity: 0.45; cursor: default; }
 
+/* The label on one side, the title on the other: a Hebrew one reads from the
+   right, as it will on its card. */
+.preview-text {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin-top: 9px;
+  padding-left: 2px;
+}
+
+.preview-text > div { flex: 1; min-width: 0; }
+.preview-text p {
+  margin: 0;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.preview-title { font-size: 15.5px; font-weight: 500; }
+.preview-text .preview-note { font-size: 13px; color: var(--muted); -webkit-line-clamp: 2; }
+
 .preview {
   display: flex;
   flex-wrap: wrap;
@@ -279,6 +301,9 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
   padding: 12px 12px 11px;
   box-shadow: var(--shadow);
 }
+
+/* The card Show went to, until the mark has been seen. */
+.card.found { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 
 .card.done .card-open { text-decoration: line-through; color: var(--muted); }
 

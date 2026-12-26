@@ -11,6 +11,7 @@ import {
 export default function TaskCard({
   task,
   now,
+  found = false,
   onOpen,
   onEditCategory,
   onEditReminder,
@@ -18,6 +19,8 @@ export default function TaskCard({
 }: {
   task: Task;
   now: Date;
+  /** Marked for a moment, after Show brought the user to it. */
+  found?: boolean;
   /** Opens the task sheet, at the field that was tapped. */
   onOpen: (task: Task, field: TaskField) => void;
   /** Opens the category picker for this task. */
@@ -31,7 +34,7 @@ export default function TaskCard({
 
   return (
     <article
-      className={`card${done ? ' done' : ''}`}
+      className={`card${done ? ' done' : ''}${found ? ' found' : ''}`}
       // How a sheet finds this card again, to hand focus back to it.
       data-task-id={task.id}
     >

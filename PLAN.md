@@ -163,6 +163,14 @@ box now says "No date was read" whenever a new task has none, whoever filed it,
 and its Set date opens the task sheet at the date. The note follows the task, so
 it goes once a date is set.
 
+*A task just added was out of sight, and nothing named it.* With AI off the note
+said only which rule had matched. Every variant of it now names the title, the
+category and the date, as Gemini's did, and Show opens the view that has the
+task (`viewFor`, in `views.ts`), scrolls to its card and puts the focus there.
+The view does not change by itself: someone adding five tasks in a row is not
+thrown about. The preview shows the title that is left after parsing, and
+`!urgent`, `!high` and `!low` are read as priorities.
+
 *Connecting Notion could not be finished from the app.* The form took for granted
 a database a new user does not have. It is now three numbered steps, with the
 property names and types read from `SCHEMA`, and a link to the README's setup

@@ -26,7 +26,9 @@ import {
   forgetOldWrites, ledgerTask, mergeRead, replaceTask, restoreTask,
   type Ledger, type RecentWrite,
 } from '../lib/board-sync.ts';
-import { buildView, countTasks, daysUntilDue, type ViewId } from '../lib/views.ts';
+import {
+  buildView, countTasks, daysUntilDue, holds, shortTitle, viewFor, type ViewId,
+} from '../lib/views.ts';
 import { dueLabel } from './Chips.tsx';
 import QuickAdd from './QuickAdd.tsx';
 import { trackHeaderHeight } from './stickyHeader.ts';
@@ -49,6 +51,8 @@ const SETTLE_MS = 2_000;
  * to hit whatever card slid under the finger.
  */
 const SHIFT_GUARD_MS = 400;
+/** How long the card that Show went to stays marked. */
+const FOUND_MS = 2_500;
 
 /**
  * A reminder that came due this recently is announced with a notification even
@@ -319,6 +323,27 @@ export default function TaskBoard({
     [view, shown, now],
   );
   const byId = useMemo(() => new Map((tasks ?? []).map((t) => [t.id, t])), [tasks]);
+
+  /** The view that has the task just added, or null while there is none to show. */
+  const captureView =
+    lastCapture && now && tasks && result
+      ? holds(result, lastCapture.task.id) ? view : viewFor(lastCapture.task.id, tasks, now)
+      : null;
+  /** The card Show brought the user to, marked until it has been seen. */
+  const [found, setFound] = useState<{ id: string } | null>(null);
+  const showTask = (id: string, where: ViewId) => {
+    setView(where);
+    setFound({ id }); // a new object, so a second Show goes there again
+  };
+  useEffect(() => {
+    if (!found) return;
+    const card = document.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(found.id)}"]`);
+    card?.querySelector<HTMLElement>('.card-open')?.focus({ preventScroll: true });
+    const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    card?.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
+    const timer = setTimeout(() => setFound(null), FOUND_MS);
+    return () => clearTimeout(timer);
+  }, [found]);
 
   const create = useCallback(
     async (text: string): Promise<Task | null> => {
@@ -891,6 +916,7 @@ export default function TaskBoard({
           signal={lastCapture.signal}
           aiEnabled={aiEnabled}
           onOpenAi={onOpenAi}
+          onShow={captureView ? () => showTask(lastCapture.task.id, captureView) : undefined}
           // Nothing fitted and it is still in Inbox: offer to file it by hand.
           onChoose={
             byId.get(lastCapture.task.id)?.category === 'Inbox'
@@ -982,6 +1008,7 @@ export default function TaskBoard({
                     // and a tap reopens it.
                     task={settling.has(task.id) ? byId.get(task.id) ?? task : task}
                     now={now}
+                    found={task.id === found?.id}
                     onOpen={(t, start) => !justShifted() && setOpened({ task: t, start })}
                     onEditCategory={(t) => setEditingId(t.id)}
                     onEditReminder={(t) => setRemindingId(t.id)}
@@ -1056,6 +1083,7 @@ function CaptureNote({
   signal,
   aiEnabled,
   onOpenAi,
+  onShow,
   onChoose,
   onSetDate,
   onDismiss,
@@ -1065,13 +1093,15 @@ function CaptureNote({
   signal: CategorySignal;
   aiEnabled: boolean;
   onOpenAi: () => void;
+  /** Goes to the task in the list; not given while no view has it. */
+  onShow?: () => void;
   /** Opens the category sheet for this task; given while it still sits in Inbox. */
   onChoose?: () => void;
   /** Opens the task sheet at the date; given while the task is still in the list. */
   onSetDate?: () => void;
   onDismiss: () => void;
 }) {
-  const title = task.title;
+  const title = <strong dir="auto">{shortTitle(task.title)}</strong>;
   let body: React.ReactNode;
   let tone = 'ok';
   const due = task.due ? (
@@ -1087,6 +1117,7 @@ function CaptureNote({
   // title, which only Gemini reads, is easy to miss, and the task would then
   // never show in Today.
   const undated = !task.due && task.status !== 'Done';
+  const noDate = undated && ' No date was read.';
   /** Gemini's reason, ending the sentence whether or not it came with a full stop. */
   const why = signal.reason && (
     <>
@@ -1098,36 +1129,37 @@ function CaptureNote({
   if (signal.source === 'gemini' && signal.created) {
     body = (
       <>
-        ✦ None of your categories fitted <strong dir="auto">{title}</strong>, so Gemini created{' '}
+        ✦ None of your categories fitted {title}, so Gemini created{' '}
         <strong dir="auto">{signal.category}</strong>
         {due}
-        {why}. Tap the category on the task to change it.
+        {why}.{noDate} Tap the category on the task to change it.
       </>
     );
   } else if (signal.source === 'gemini') {
     body = (
       <>
-        ✦ Gemini filed <strong dir="auto">{title}</strong> under{' '}
-        <strong>{signal.category}</strong>
+        ✦ Gemini filed {title} under <strong dir="auto">{signal.category}</strong>
         {due}
-        {why}.
+        {why}.{noDate}
       </>
     );
   } else if (signal.fallbackReason) {
     tone = 'bad';
     body = (
       <>
-        Gemini failed, so keyword rules filed this under <strong>{signal.category}</strong>
-        {due}. {signal.fallbackReason}
+        Gemini failed, so keyword rules filed {title} under{' '}
+        <strong dir="auto">{signal.category}</strong>
+        {due}.{noDate} {signal.fallbackReason}
       </>
     );
-  } else if (signal.category === 'Inbox' && !aiEnabled && !rulesCanRead(title)) {
+  } else if (signal.category === 'Inbox' && !aiEnabled && !rulesCanRead(task.title)) {
     // Only for text the English keyword lists cannot read at all; English that
     // simply matched nothing gets the plain note below.
     tone = 'hint';
     body = (
       <>
-        Filed in Inbox — the keyword rules only understand English.{' '}
+        Added {title} to <strong>Inbox</strong>
+        {due}.{noDate} The keyword rules only understand English.{' '}
         <button type="button" className="link-button" onClick={onOpenAi}>
           Turn on ✦ AI
         </button>{' '}
@@ -1137,14 +1169,15 @@ function CaptureNote({
   } else if (signal.category === 'Inbox') {
     body = (
       <>
-        None of your categories fitted <strong dir="auto">{title}</strong>, so it is in{' '}
-        <strong>Inbox</strong>.
+        Added {title} to <strong>Inbox</strong>
+        {due}. None of your categories fitted it.{noDate}
       </>
     );
   } else {
     body = (
       <>
-        Filed under <strong>{signal.category}</strong> by keyword rules ({signal.reason}).
+        Added {title} to <strong dir="auto">{signal.category}</strong>
+        {due} (keyword rules: {signal.reason}).{noDate}
       </>
     );
   }
@@ -1152,6 +1185,7 @@ function CaptureNote({
   // None of the categories fitted. With Gemini on it would have created one;
   // here the user is asked, with the sheet that lists them all and makes new ones.
   const actions = [
+    onShow && { label: 'Show', onClick: onShow },
     undated && onSetDate && { label: 'Set date', onClick: onSetDate },
     onChoose && { label: 'Pick or create a category', onClick: onChoose },
   ].filter((action) => action !== false && action !== undefined);
@@ -1160,7 +1194,6 @@ function CaptureNote({
     <div className={`capture-note ${tone}`} role="status">
       <span>
         {body}
-        {undated && ' No date was read.'}
         {actions.length > 0 && (
           <span className="capture-actions">
             {actions.map(({ label, onClick }) => (

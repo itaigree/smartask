@@ -34,6 +34,7 @@ through no third party. The published site does count visits, anonymously: see
 | `10/1-15/1`, `10-15/1`, `20-27 dec`, `dec 28 - jan 3` | Due date: the first day of the range, or the last once it has begun |
 | `עד 10/11`, `ב-10/11`, `ב10.11` | Due date — the Hebrew preposition leaves the title with it |
 | `!` / `!!` (or more), as a word of their own | High / Urgent priority |
+| `!urgent`, `!high`, `!low` | That priority |
 | `asap`, `as soon as possible`, `top priority`, `now!` | Urgent, anywhere in the task |
 | `high priority` | High, anywhere |
 | `not urgent`, `non-urgent`, `not important`, `low priority`, `no rush` | Low, anywhere |
@@ -58,8 +59,9 @@ such as `31/02` are never rolled into another day.
 
 Whatever is left becomes the title, with the matched phrases removed — so
 `call the bank about the overdraft tomorrow` is titled *call the bank about the
-overdraft* and due tomorrow. Before you add it, a line under the box shows what
-will be saved.
+overdraft* and due tomorrow. Before you add it, the title that is left is shown
+under the box, with everything else that will be saved. (With AI on, Gemini may
+still take a date it finds out of the title.)
 
 With AI off, the app first goes through the categories you created: a task
 that names one — "take the car to the garage" when you have a **Car** category,
@@ -94,11 +96,13 @@ goes to Inbox and the line under the box offers **Pick or create a category**.
 - **Delete** is at the bottom of that sheet, and asks first. With Notion the
   page goes to Notion's trash; on the phone it is gone for good.
 
-After each add, a line under the box says who filed the task and where: Gemini,
-or the keyword rules — and if Gemini failed, why. The task is saved either way.
-When no date was read, the line says that too and offers **Set date**, which
-opens the task's sheet. With AI off that is every Hebrew date in words: the
-parser reads `25/12` in a Hebrew task, but not "מחר".
+After each add, a line under the box names the task, its category and its date,
+and says who filed it: Gemini, or the keyword rules — and if Gemini failed, why.
+The task is saved either way. **Show** goes to the task in the list, in whichever
+view has it, and marks it for a moment. When no date was read, the line says
+that too and offers **Set date**, which opens the task's sheet. With AI off that
+is every Hebrew date in words: the parser reads `25/12` in a Hebrew task, but not
+"מחר".
 
 ## The views
 

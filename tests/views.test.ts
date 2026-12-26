@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type { Task } from '../src/lib/types.ts';
 import { toISODate, addDays } from '../src/lib/parse.ts';
 import {
-  buildView, focusScore, countTasks, daysUntilDue, isOverdue, FOCUS_SIZE,
+  buildView, focusScore, countTasks, daysUntilDue, holds, isOverdue, shortTitle, viewFor, FOCUS_SIZE,
 } from '../src/lib/views.ts';
 
 const NOW = new Date(2026, 10, 4, 9, 0, 0); // Wednesday
@@ -174,4 +174,31 @@ test('one category spelled in two letter cases is one group', () => {
     task({ category: 'Research' }), task({ category: 'research' }), task({ category: 'work' }), task({ category: 'Work' }),
   ], NOW);
   assert.deepEqual(view.groups.map((g) => [g.label, g.tasks.length]), [['Work', 2], ['Research', 2]]);
+});
+
+test('the view that finds one task: its day if that is close, else its category', () => {
+  const at = (overrides: Partial<Task>) => {
+    const one = task(overrides);
+    const all = [...Array.from({ length: 8 }, () => task({ priority: 'Urgent', due: iso(0) })), one];
+    const view = viewFor(one.id, all, NOW);
+    if (view) assert.ok(holds(buildView(view, all, NOW), one.id), `${view} really has it`);
+    return view;
+  };
+  assert.equal(at({ due: iso(-3) }), 'today', 'overdue');
+  assert.equal(at({ due: iso(0) }), 'today');
+  assert.equal(at({ due: iso(1) }), 'upcoming');
+  assert.equal(at({ due: iso(7) }), 'upcoming');
+  assert.equal(at({ due: iso(8) }), 'categories', 'past the week that Upcoming shows');
+  assert.equal(at({ due: null }), 'categories');
+  assert.equal(at({ due: null, category: 'רכב' }), 'categories');
+  assert.equal(at({ status: 'Done', due: iso(0), completedAt: NOW.toISOString() }), 'done');
+  assert.equal(at({ status: 'Done', completedAt: '2025-01-01T00:00:00Z' }), null);
+  assert.equal(viewFor('gone', [task()], NOW), null);
+});
+
+test('a title inside a sentence is cut only when it is very long', () => {
+  assert.equal(shortTitle('לשלם חשבון חשמל'), 'לשלם חשבון חשמל');
+  assert.equal(shortTitle('a'.repeat(90)), 'a'.repeat(90));
+  assert.equal(shortTitle('a'.repeat(91)), `${'a'.repeat(89)}…`);
+  assert.equal(shortTitle(`${'a'.repeat(88)}🧹🧹🧹`), `${'a'.repeat(88)}🧹…`, 'never half an emoji');
 });

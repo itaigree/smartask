@@ -250,27 +250,37 @@ export default function QuickAdd({
       )}
 
       {preview ? (
-        <div className="preview" aria-live="polite">
-          <span className="preview-label">Will save as</span>
-          {aiEnabled ? (
-            // The live guess comes from English-only keyword rules; showing it
-            // here would put "Inbox" on every Hebrew task even though Gemini,
-            // not the rules, makes the call when the task is added.
-            <span className="chip ai" title="Gemini picks the category when you add it">
-              ✦ Gemini will sort it{preview.parsed.due ? '' : ' and find any date'}
-            </span>
-          ) : (
-            <CategoryChip category={preview.category} />
-          )}
-          <PriorityChip priority={preview.parsed.priority} />
-          {preview.parsed.due && (
-            <DueChip due={preview.parsed.due} daysAway={preview.daysAway} />
-          )}
-          {preview.parsed.project && <ProjectChip project={preview.parsed.project} />}
-          {preview.parsed.tags.map((tag) => (
-            <TagChip key={tag} tag={tag} />
-          ))}
-        </div>
+        <>
+          {/* The title as it will be saved: dates and marks were taken out of it.
+              Not in the live region below, which would read it out at every letter. */}
+          <div className="preview-text">
+            <span className="preview-label">Will save as</span>
+            <div dir="auto">
+              <p className="preview-title">{preview.parsed.title}</p>
+              {preview.parsed.note && <p className="preview-note">{preview.parsed.note}</p>}
+            </div>
+          </div>
+          <div className="preview" aria-live="polite">
+            {aiEnabled ? (
+              // The live guess comes from English-only keyword rules; showing it
+              // here would put "Inbox" on every Hebrew task even though Gemini,
+              // not the rules, makes the call when the task is added.
+              <span className="chip ai" title="Gemini picks the category when you add it">
+                ✦ Gemini will sort it{preview.parsed.due ? '' : ' and find any date'}
+              </span>
+            ) : (
+              <CategoryChip category={preview.category} />
+            )}
+            <PriorityChip priority={preview.parsed.priority} />
+            {preview.parsed.due && (
+              <DueChip due={preview.parsed.due} daysAway={preview.daysAway} />
+            )}
+            {preview.parsed.project && <ProjectChip project={preview.parsed.project} />}
+            {preview.parsed.tags.map((tag) => (
+              <TagChip key={tag} tag={tag} />
+            ))}
+          </div>
+        </>
       ) : (
         <div className="hint-row">
           <p className="hint">
