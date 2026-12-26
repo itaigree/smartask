@@ -129,6 +129,47 @@ Later phases must not violate these:
 
 ## Status log
 
+**2026-12-26 — Repairs to those fixes, after an independent review.**
+
+The review drove the built app and found nine problems, eight of them made by
+the fixes below. Each was reproduced first.
+
+- **The Delete/Save bar hid the row the sheet was opened at.** On a small or
+  narrow screen a tap on the priority chip opened a sheet with no choices in
+  sight. The sheet now scrolls to stop above the bar (`scroll-padding-bottom`),
+  brings the whole row into view with its name, and does the same for a message
+  under a field.
+- **One place for every failed save.** Of two edits that failed, only the last
+  was reported, and once it was repaired nothing said that the other was still
+  unsaved; a failed tick covered it just as well. `save-problems.ts` now keeps
+  one place for each task with changes waiting and one for everything else. The
+  newest is shown, the one before it returns, and the card itself says "Changes
+  not saved" until they are saved or discarded, also after the red line is
+  dismissed.
+- **A double click opened the sheet and then hit it.** The second press landed on
+  the dimmed area and closed it, or on a choice: in the category sheet that moved
+  the task without a word. A sheet ignores presses for its first 400ms, as the
+  list does after it shifts. Keys are not held up.
+- **Said only what is true.** "No date was read" is not said of a date that was
+  read and then taken off. Changes found when the app opens are "not saved yet":
+  the app may not have closed on them, but failed to save them, or have the task
+  open in another window. ⏻ says that it will drop them. The note says "due
+  tomorrow", and a day gone by is named by its date.
+- **Notion has one Title property and does not turn another into it**, so the
+  connect form always asks for a rename, and first for the name to be given up
+  where a Text property has it.
+- **Focus** goes to the task's card after a save from the red line's Open: the
+  line goes when the save starts, not when it ends.
+
+A rule for later: an effect must not return what `scrollIntoView` gives. Newer
+browsers return a promise there, and React calls it as a clean-up and fails.
+
+Verified: 332 unit tests; in the built app, at eight screen sizes from 320x568 to
+1280x800, with a short and a long task, that nothing in focus lies behind the
+bar; two failed edits, a failed tick after a failed edit, and an edit that fails
+behind a newer one; double clicks and double taps on every visible card; and the
+checks of the entry below once more. **Not verified:** the same as below.
+
 **2026-12-26 — Fixes from a design critique of the board.**
 
 Ten findings, taken in the order of what they cost the user. No new view, no
@@ -183,7 +224,7 @@ check has passed.
 *The controls used most were the smallest.* They look as they did; a transparent
 44px target now surrounds each ("targets", at the end of `globals.css`). Chips
 and note actions wrap into rows closer than that, so there the target of one row
-lies under the controls of the next, and a tap on what is seen goes to it. The
+lies under the controls of the next, and a tap on one never goes to another. The
 ring of the tick, its only visible part, has a token of its own at 3:1
 (`--control-border`).
 

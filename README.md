@@ -100,9 +100,9 @@ After each add, a line under the box names the task, its category and its date,
 and says who filed it: Gemini, or the keyword rules — and if Gemini failed, why.
 The task is saved either way. **Show** goes to the task in the list, in whichever
 view has it, and marks it for a moment. When no date was read, the line says
-that too and offers **Set date**, which opens the task's sheet. With AI off that
-is every Hebrew date in words: the parser reads `25/12` in a Hebrew task, but not
-"מחר".
+that too and offers **Set date**, which opens the task's sheet at the date. With
+AI off that is every Hebrew date in words: the parser reads `25/12` in a Hebrew
+task, but not "מחר".
 
 ## The views
 
@@ -191,8 +191,12 @@ can be corrected too, from **Done**.
 - **Closing with unsaved changes asks first**, however you close it: *cancel*,
   back, Escape or a tap outside.
 - **If the save fails, your changes are kept.** The red line at the top says why,
-  and its **Open** brings the sheet back with what you typed. The same happens
-  if the app closes before the changes were saved.
+  and its **Open** brings the sheet back with what you typed. If several tasks
+  are waiting, the line shows them one at a time, the newest first, and says how
+  many more there are. Until its changes are saved or discarded, a task's card
+  says **Changes not saved**; tap that to open them. If the app closes first,
+  the line is there again next time. ⏻ drops unsaved changes, and its question
+  says so.
 - **If the task changes somewhere else while the sheet is open** (in Notion, or
   in another window), the fields you did not touch follow along. If it is
   deleted there, the sheet says so and keeps your text on screen to copy.
@@ -340,8 +344,9 @@ Two things worth knowing:
   asks whether to forget the Gemini key and your custom categories too — say
   yes on a shared device. (The Gemini key alone can be removed any time with
   **Remove key** under **✦ AI**.) Tasks are never deleted: Notion keeps its
-  own, and phone-only tasks stay on the device. The one outside script the app
-  loads is Cloudflare's visit counter, below.
+  own, and phone-only tasks stay on the device. Changes to a task that could not
+  be saved yet are dropped, and ⏻ says how many before it does. The one outside
+  script the app loads is Cloudflare's visit counter, below.
 
 If that trade is wrong for you, the app can be put back behind a server — the
 token then lives in an environment variable and never reaches the browser. See
@@ -418,6 +423,7 @@ src/
     views.ts            focus scoring and grouping              (pure, tested)
     board-sync.ts       merges reads with saves still running   (pure, tested)
     edit-task.ts        what the task sheet saves, and unsaved changes (tested)
+    save-problems.ts    which failed save the red line shows    (pure, tested)
     recategorize.ts     Sort with Gemini                        (tested)
     reminders.ts        reminder times, labels, calendar hand-off (pure, tested)
     notify.ts           notification permission and display
@@ -513,7 +519,7 @@ with no page access looks exactly like a wrong id.
   phone share the same tasks, and each picks up the other's changes.
 - **Not built:** recurring tasks, multiple users, and reminders typed into the
   capture box ("remind me at 5") — a reminder is set from the task's 🔔.
-- **Switching storage never deletes anything.** The ⏻ button returns you to the
+- **Switching storage never deletes a task.** The ⏻ button returns you to the
   choice screen. Phone-only tasks stay on the device and come back if you pick
   phone-only again; they are not copied into Notion.
 - **Each browser connects separately.** The token lives on one device, so a
