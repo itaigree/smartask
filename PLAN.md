@@ -180,6 +180,13 @@ misnamed or of the wrong type, under the field it is about. Everything typed
 stays. Nothing is written to Notion, and the credentials are saved only once the
 check has passed.
 
+*The controls used most were the smallest.* They look as they did; a transparent
+44px target now surrounds each ("targets", at the end of `globals.css`). Chips
+and note actions wrap into rows closer than that, so there the target of one row
+lies under the controls of the next, and a tap on what is seen goes to it. The
+ring of the tick, its only visible part, has a token of its own at 3:1
+(`--control-border`).
+
 **2026-11-17 — Bug hunt, second pass: the older code.**
 
 Gemini, voice, views, backup, settings and the connect form were re-read, and

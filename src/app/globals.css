@@ -7,6 +7,8 @@
   --surface: #ffffff;
   --surface-2: #f1f1f3;
   --border: #e3e3e7;
+  /* The outline of a control that has nothing else to show it: 3:1 on --surface. */
+  --control-border: #8a8a95;
   --text: #16161a;
   --muted: #6b6b76;
   --accent: #3b5bdb;
@@ -34,6 +36,7 @@
     --surface: #17171c;
     --surface-2: #1f1f26;
     --border: #2a2a33;
+    --control-border: #6f6f7c;
     --text: #ececf0;
     --muted: #9a9aa6;
     --accent: #748ffc;
@@ -313,7 +316,7 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
   height: 21px;
   margin-top: 1px;
   border-radius: 50%;
-  border: 1.5px solid var(--border);
+  border: 1.5px solid var(--control-border);
   background: transparent;
   color: transparent;
   font-size: 12px;
@@ -367,18 +370,8 @@ html { scroll-padding-top: calc(var(--header-height, 64px) + 8px); }
   margin-top: 7px;
 }
 
-/* The bell, and ↗ on a task in Notion. Each is small to look at, with a target
-   of 44px around it; the gap keeps the two targets apart. */
+/* The bell, and ↗ on a task in Notion. The gap keeps their targets apart. */
 .card-actions { display: flex; gap: 20px; flex: 0 0 auto; }
-.card-actions .ghost-button { position: relative; }
-.card-actions .ghost-button::before {
-  content: "";
-  position: absolute;
-  inset: 50% auto auto 50%;
-  width: 44px;
-  height: 44px;
-  transform: translate(-50%, -50%);
-}
 
 .ghost-button {
   background: transparent;
@@ -1040,4 +1033,47 @@ button.chip.editable:hover { border-color: currentColor; }
 .sheet-note a { color: var(--accent); font-weight: 550; }
 
 /* What can be done about the task just added, on its own line under the note. */
-.capture-actions { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 4px; }
+.capture-actions { display: flex; flex-wrap: wrap; gap: 12px 18px; margin-top: 4px; }
+
+/* ---------------- targets ---------------- */
+
+/* Small to look at, big enough for a thumb: a target of 44px around each small
+   control, wider when the control is. */
+.check,
+.icon-button,
+.ghost-button,
+.lang-toggle,
+.capture-actions .link-button,
+.local-footer .link-button,
+button.chip.editable { position: relative; }
+
+.check::before,
+.icon-button::after,
+.ghost-button::after,
+.lang-toggle::after,
+.capture-actions .link-button::after,
+.local-footer .link-button::after,
+button.chip.editable::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, 44px);
+  height: 44px;
+  transform: translate(-50%, -50%);
+}
+
+/* Not over the Add button right above it: this one grows downwards. */
+.lang-toggle::after { top: -7px; transform: translateX(-50%); }
+
+/* These wrap into rows closer than 44px. Their targets lie under the controls
+   themselves, so a tap on what is seen always goes to it. */
+.card-meta,
+.capture-actions,
+.local-footer .footer { isolation: isolate; }
+.capture-actions .link-button::after,
+.local-footer .link-button::after,
+button.chip.editable::after { z-index: -1; }
+.local-footer .link-button { white-space: nowrap; }
+/* The link inside the note's text, over the target of the row below it. */
+.capture-note > span > .link-button { position: relative; z-index: 1; }
