@@ -132,7 +132,7 @@ Later phases must not violate these:
 **2026-12-26 — Fixes from a design critique of the board.**
 
 Ten findings, taken in the order of what they cost the user. No new view, no
-new colour except a border for the tick, and no change to what is stored.
+new colour except a border for the tick, and no change to how a task is stored.
 
 *A saved task could not be corrected.* The app rewrites the user's words on the
 way in, and only the category and the reminder could be fixed afterwards.
@@ -186,6 +186,19 @@ and note actions wrap into rows closer than that, so there the target of one row
 lies under the controls of the next, and a tap on what is seen goes to it. The
 ring of the tick, its only visible part, has a token of its own at 3:1
 (`--control-border`).
+
+Verified: 327 unit tests, also with the clock in Auckland and Los Angeles; and
+in the built app, in a phone-sized browser and at 320 and 1280 px, in both
+themes, with Notion and Gemini replaced by fakes: edits that fail, are slow, or
+are cut off by a reload; two windows on one task; a task deleted under its open
+sheet; an edit during Sort with Gemini; a sheet left open over midnight; back,
+Escape and the backdrop with unsaved changes; every refusal of the connect form;
+backup and restore of an edited task; the size of every target.
+**Not verified:** a real phone (its keyboard over the sheet, Android's own back
+gesture), a screen reader, and the real Notion and Gemini.
+**Not built:** Hebrew date words in the parser, a public Notion template, filters
+for projects and tags. In a narrow window the note's buttons wrap into two rows,
+whose targets are about 33px high, and wrapped rows of chips about 35.
 
 **2026-11-17 — Bug hunt, second pass: the older code.**
 
