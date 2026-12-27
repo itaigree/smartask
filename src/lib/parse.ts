@@ -698,8 +698,8 @@ const NOUN_OF_THE_NIGHT = new RegExp(
  * What cannot be the first half of a name like "שוק הלילה": a word with "the"
  * ("את המצגת הלילה"), but not a noun whose ה is its own ("הופעות הלילה",
  * "התעמלות הערב"); the endings of כביסה and כלים, which such a half never has; a
- * verb; and a few little words and people. Nor does anything before a comma, or
- * a word that is not Hebrew.
+ * verb; and a few little words and people. Nor can a word that is not Hebrew, or
+ * anything on the other side of a comma.
  */
 const NOT_OF_THE_NIGHT = new RegExp(
   `(?:^|[^\\p{Script=Hebrew}\\s])\\s*$|^\\s*(?:לא\\s+)?ל\\p{L}+\\s+$|${BEFORE}(?:${VERB_IN_TAV}|לה\\p{L}{3,}(?<![תי])` +
