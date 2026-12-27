@@ -135,9 +135,7 @@ With AI off, "מחר" stayed in the title and the task had no date. `parse.ts` n
 reads the common Hebrew date words itself: today and its evening and night,
 tomorrow and the day after, weekdays by name and by letter, "in N days, weeks or
 months", next week and next month, and a day with a Hebrew month name. The
-README lists them. Each means what its English twin means, and sits next to it in
-the order of the rules, so a text with a word and a number is settled the same
-way in both languages.
+README lists them. Each means what its English twin means.
 
 - **A wrong date is worse than a missed one, and more so in Hebrew**, where the
   weekdays are also "first", "second", "third", and "the day" and "this evening"
@@ -145,6 +143,11 @@ way in both languages.
   otherwise, and one that is not read stays whole, so that it can still be read
   by a person or by Gemini. "יום שלישי הבא" is left alone on purpose: people do
   not agree on which Tuesday it is.
+- **Today and tomorrow come first.** "לקנות היום כרטיס לטיסה ב-12 במרץ" is for
+  today; in English "buy ticket today for flight on march 12" still gets 12 March.
+  The other Hebrew words sit next to their English twins in the order of the rules.
+- **A weekday with a day of the month** ("ביום שלישי ה-12") is the next 12th, if
+  that is a Tuesday. If it is not, one of the two is a mistake, and nothing is read.
 - **"every" sets no date in Hebrew.** In English "every monday" is due on Monday
   and "every" stays in the title. "כל" on its own would make no sense there.
 - **"A week before 25/12" sets no date**, in Hebrew, also with a number: it used to
@@ -155,10 +158,10 @@ way in both languages.
   ב-15.04" is always 15 April. When 9 October *is* a Tuesday, but over three months
   away, it can be either, and nothing is read.
 - **Names with "היום", "הערב" or "הלילה" in them are known by short lists** ("היום
-  הפתוח", "שוק הלילה") and by the ending of the word before ("משמרת הלילה"). A
-  version that worked it out from grammar instead was tried and dropped: it kept
-  rarer names whole, but missed everyday tasks like "לנקות את הבית הערב" and
-  "להוציא זבל הלילה". A name that is not on the lists is read as today, which the
+  הפתוח", "שוק הלילה", "משמרת הלילה"). Versions that worked it out from grammar,
+  or from the ending of the word before, were tried and dropped: they kept rarer
+  names whole, but missed everyday tasks like "לנקות את הבית הערב", "להוציא זבל
+  הלילה" and "אני עובדת הערב". A name that is not on the lists is read as today, which the
   preview shows before the task is added.
 - **Vowel points and invisible direction marks** are skipped when matching and
   kept in the title.
@@ -166,11 +169,11 @@ way in both languages.
   sort tasks in English, and mentions dates only when none was read. With the
   voice language set to Hebrew, the hint and the example in the box are in Hebrew.
 
-Known misses, accepted: "עד סוף היום", a weekday without "יום" ("בחמישי"), and
-"הלילה" after "את" and a name ("לאסוף את דני הלילה"). With other words between the
+Known misses, accepted: "עד סוף היום", a weekday without "יום" ("בחמישי"), "לשבוע
+הבא", and "הלילה" after "את" and a name ("לאסוף את דני הלילה"). With other words between the
 day and the time ("ביום חמישי עם דני ב-9.10") the number is still a date.
 
-Verified: 345 unit tests, also with the clock in Auckland and Los Angeles, among
+Verified: 348 unit tests, also with the clock in Auckland and Los Angeles, among
 them each Hebrew phrase against its English twin on every weekday and over a
 month's end, a year's end and a leap day; the parser before and after on 122,262
 texts without Hebrew date words, with no difference; and in the running app, at

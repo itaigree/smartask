@@ -34,7 +34,8 @@ through no third party. The published site does count visits, anonymously: see
 | `10/1-15/1`, `10-15/1`, `20-27 dec`, `dec 28 - jan 3` | Due date: the first day of the range, or the last once it has begun |
 | `עד 10/11`, `ב-10/11`, `ב10.11` | Due date — the Hebrew preposition leaves the title with it |
 | `היום`, `הערב`, `הלילה`, `מחר`, `מחרתיים`, `ביום שלישי`, `יום ג׳`, `יום שישי הקרוב`, `בשבת`, `בעוד 3 ימים`, `בעוד שבועיים`, `בעוד חודש`, `בשבוע הבא`, `חודש הבא` | Due date, the same day as in English. `ב`, `ל`, `עד` and `לפני` before it leave the title too (`עד מחר`, `לפני יום שישי`). |
-| `25 בדצמבר`, `ה-3 במרץ`, `25 בדצמבר 2027`, `20-27 בדצמבר` | Due date, by the same rules as `dec 25` and `20-27 dec` |
+| `25 בדצמבר`, `ה-3 במרץ`, `25 בדצמבר 2027`, `20-27 בדצמבר`, `28 בדצמבר עד 3 בינואר` | Due date, by the same rules as `dec 25` and `20-27 dec` |
+| `ביום שלישי ה-12`, `ביום שני 11 לחודש` | Due date: the next 12th or 11th, if it falls on that day of the week. If not, no date. |
 | `!` / `!!` (or more), as a word of their own | High / Urgent priority |
 | `!urgent`, `!high`, `!low` | That priority |
 | `asap`, `as soon as possible`, `top priority`, `now!` | Urgent, anywhere in the task |
@@ -50,6 +51,9 @@ through no third party. The published site does count visits, anonymously: see
 the week that starts next Sunday. `two weeks from friday` counts from that day;
 with a count the parser cannot read (`a few weeks from friday`) it sets no date.
 
+`היום`, `הערב`, `מחר` and `מחרתיים` win over any other date in the task: `לקנות היום
+כרטיס לטיסה ב-12 במרץ` is due today, and the flight's date stays in the title.
+
 Hebrew is read only where it can mean one day. These stay whole in the title,
 with no date:
 
@@ -63,7 +67,11 @@ with no date:
 - `ביום שלישי ב-12.10`, when 12 October is a Tuesday but months away: it can be
   the date or the hour. `12:10` and `12/10` are clear.
 - The day something is about, or is moved to: `לברר לגבי יום שלישי`, `לדחות את
-  הפגישה למחר`, `ל-25 בדצמבר`. A date all in numbers (`ל-5/1`) is read there too.
+  הפגישה למחר`, `לדחות את הפגישה ל-25 במרץ`. A date all in numbers (`ל-5/1`) is
+  read there too.
+- `לשבוע הבא` and `לחודש הבא`, also with a weekday (`לשבוע הבא ביום שלישי`).
+- A date that has passed, after `מ-`: `לשלם את החשבון מ-15 בדצמבר`, said later in
+  December, is the date on the bill.
 
 The box is a single line, so a pasted line break becomes a space and does not
 start a note. Use ` // ` for that: `renew passport // last time it took 3 weeks`.
