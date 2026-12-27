@@ -430,12 +430,12 @@ test('R1-11: end to end, a slip keeps the user\'s words and still takes the date
   const categorizer = createGeminiCategorizer({ apiKey: 'k', model: 'm' }, rulesCategorizer);
   const { draft } = await withFetch(
     async () => jsonResponse(reply(JSON.stringify({
-      category: 'Finance', due: '2026-11-07', title: 'מחר', confidence: 0.9, reason: 'bill',
+      category: 'Finance', due: '2026-11-12', title: 'בחמישי', confidence: 0.9, reason: 'bill',
     }))),
-    () => captureDraft('לשלם חשבון חשמל לבזק מחר', FRI, categorizer),
+    () => captureDraft('לשלם חשבון חשמל לבזק בחמישי', FRI, categorizer),
   );
-  assert.equal(draft.title, 'לשלם חשבון חשמל לבזק מחר');
-  assert.equal(draft.due, '2026-11-07');
+  assert.equal(draft.title, 'לשלם חשבון חשמל לבזק בחמישי');
+  assert.equal(draft.due, '2026-11-12');
 });
 
 /* ---- R1-13: a broken reply never takes its category from free text ---- */
@@ -482,13 +482,13 @@ test('R1-13: end to end, the report\'s reply files under Work with its date', as
   const categorizer = createGeminiCategorizer({ apiKey: 'k', model: 'm' }, rulesCategorizer);
   const { draft, signal } = await withFetch(
     async () => jsonResponse(reply(
-      '{"category":"Work","due":"2026-11-07","title":"להגיש דו"ח הוצאות","reason":"expense report for work, finance related"}',
+      '{"category":"Work","due":"2026-11-17","title":"להגיש דו"ח הוצאות","reason":"expense report for work, finance related"}',
     )),
-    () => captureDraft('להגיש דו"ח הוצאות מחר', FRI, categorizer),
+    () => captureDraft('להגיש דו"ח הוצאות ביום שלישי הבא', FRI, categorizer),
   );
   assert.equal(signal.source, 'gemini');
   assert.equal(draft.category, 'Work');
-  assert.equal(draft.due, '2026-11-07');
+  assert.equal(draft.due, '2026-11-17');
   assert.equal(draft.title, 'להגיש דו"ח הוצאות');
 });
 

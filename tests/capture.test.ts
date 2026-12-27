@@ -86,10 +86,11 @@ const withExtraction = (due: string | null, title: string | null) => ({
 });
 
 test('an AI-found date fills the gap, and its cleaned title replaces the raw one', async () => {
+  // "הבא" is one the local parser leaves alone.
   const { draft } = await captureDraft(
-    'לשלם חשבון חשמל מחר', NOW, withExtraction(iso(1), 'לשלם חשבון חשמל'),
+    'לשלם חשבון חשמל ביום שלישי הבא', NOW, withExtraction(iso(13), 'לשלם חשבון חשמל'),
   );
-  assert.equal(draft.due, iso(1));
+  assert.equal(draft.due, iso(13));
   assert.equal(draft.title, 'לשלם חשבון חשמל');
 });
 
@@ -100,12 +101,34 @@ test('a date the local parser found always wins over the AI', async () => {
   );
   assert.equal(draft.due, iso(2), 'Wednesday -> Friday, from the parser');
   assert.equal(draft.title, 'pay rent');
+  const hebrew = await captureDraft(
+    'מחר לשלם שכר דירה // בהעברה', NOW, withExtraction(iso(5), 'לשלם'),
+  );
+  assert.equal(hebrew.draft.due, iso(1), 'and so is "מחר"');
+  assert.equal(hebrew.draft.title, 'לשלם שכר דירה', 'with the title that goes with that date');
+  assert.equal(hebrew.draft.note, 'בהעברה');
+});
+
+test('the classifier gets a Hebrew date only when the parser left it in the title', async () => {
+  const titles: string[] = [];
+  const spy = {
+    name: 'spy',
+    async categorize({ title }: { title: string }) {
+      titles.push(title);
+      return { category: 'Inbox', confidence: 0, reason: 'spy' };
+    },
+  };
+  await captureDraft('לשלם חשבון ביום חמישי בבוקר', NOW, spy);
+  await captureDraft('לשלם חשבון ביום חמישי הבא בבוקר', NOW, spy);
+  assert.deepEqual(titles, ['לשלם חשבון בבוקר', 'לשלם חשבון ביום חמישי הבא בבוקר'], 'whole, never half of it');
 });
 
 test('with no AI title, the date is still used and the original title kept', async () => {
-  const { draft } = await captureDraft('לשלם חשבון חשמל מחר', NOW, withExtraction(iso(1), null));
-  assert.equal(draft.due, iso(1));
-  assert.equal(draft.title, 'לשלם חשבון חשמל מחר');
+  const { draft } = await captureDraft(
+    'לשלם חשבון חשמל ביום שלישי הבא', NOW, withExtraction(iso(13), null),
+  );
+  assert.equal(draft.due, iso(13));
+  assert.equal(draft.title, 'לשלם חשבון חשמל ביום שלישי הבא');
 });
 
 test('the classifier is told the user\'s "now", so relative dates resolve locally', async () => {
@@ -120,11 +143,14 @@ test('the classifier is told the user\'s "now", so relative dates resolve locall
   assert.equal(seen?.getTime(), NOW.getTime());
 });
 
-test('with AI off a Hebrew date word is left in the title and sets no date', async () => {
-  // What the note under the box relies on to say that no date was read.
+test('with AI off a Hebrew date word sets the date, and one that is not clear stays in the title', async () => {
   const words = await captureDraft('לקבוע תור לרופא מחר', NOW);
-  assert.equal(words.draft.due, null);
-  assert.equal(words.draft.title, 'לקבוע תור לרופא מחר');
+  assert.equal(words.draft.due, iso(1));
+  assert.equal(words.draft.title, 'לקבוע תור לרופא');
+  // What the note under the box relies on to say that no date was read.
+  const unclear = await captureDraft('לקבוע תור לרופא ביום שלישי הבא', NOW);
+  assert.equal(unclear.draft.due, null);
+  assert.equal(unclear.draft.title, 'לקבוע תור לרופא ביום שלישי הבא');
   const digits = await captureDraft('לקבוע תור לרופא 25/12', NOW);
   assert.match(digits.draft.due ?? '', /-12-25$/);
 });
