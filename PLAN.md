@@ -149,26 +149,28 @@ way in both languages.
   and "every" stays in the title. "כל" on its own would make no sense there.
 - **"A week before 25/12" sets no date**, in Hebrew, also with a number: it used to
   give the 25th.
-- **"ביום שלישי ב-9.10" is a time**, also with "בבוקר" between them, unless 9
-  October is a Tuesday in the next three months. "בשבוע הבא ב-9.10" is a time
-  unless 9 October is in the next two weeks.
-- **"היום" before a word with ה, and "הלילה" after a noun without it, set no date.**
-  "היום הפתוח" looks just like "היום הפגישה", and "מצב הלילה" like "זבל הלילה".
-  "הלילה" is read where the word before it cannot own it: one with ה, one that
-  ends like כביסה or כלים, a verb. "הערב" is read after most nouns, since "סרט
-  הערב" is this evening's film, but not after a noun alone or after "את".
+- **"ביום שלישי ב-9.10" is a time** when 9 October is no Tuesday, also with "בבוקר"
+  between them, and so is "בשבוע הבא ב-9.10" when 9 October is not about then. Only
+  .05 and .10 are looked at: no other minutes are a month too, so "ביום חמישי
+  ב-15.04" is always 15 April. When 9 October *is* a Tuesday, but over three months
+  away, it can be either, and nothing is read.
+- **Names with "היום", "הערב" or "הלילה" in them are known by short lists** ("היום
+  הפתוח", "שוק הלילה") and by the ending of the word before ("משמרת הלילה"). A
+  version that worked it out from grammar instead was tried and dropped: it kept
+  rarer names whole, but missed everyday tasks like "לנקות את הבית הערב" and
+  "להוציא זבל הלילה". A name that is not on the lists is read as today, which the
+  preview shows before the task is added.
 - **Vowel points and invisible direction marks** are skipped when matching and
   kept in the title.
 - **What the app says.** The note under the box says that the keyword rules only
   sort tasks in English, and mentions dates only when none was read. With the
   voice language set to Hebrew, the hint and the example in the box are in Hebrew.
 
-Known misses, accepted: "עד סוף היום", a weekday without "יום" ("בחמישי"),
-"להוציא זבל הלילה", "היום הפגישה עם דני", and "הערב" after "את" and a name ("לבקר
-את רות הערב"). With other words between the day and the time ("ביום חמישי עם דני
-ב-9.10") the number is still a date.
+Known misses, accepted: "עד סוף היום", a weekday without "יום" ("בחמישי"), and
+"הלילה" after "את" and a name ("לאסוף את דני הלילה"). With other words between the
+day and the time ("ביום חמישי עם דני ב-9.10") the number is still a date.
 
-Verified: 344 unit tests, also with the clock in Auckland and Los Angeles, among
+Verified: 345 unit tests, also with the clock in Auckland and Los Angeles, among
 them each Hebrew phrase against its English twin on every weekday and over a
 month's end, a year's end and a leap day; the parser before and after on 122,262
 texts without Hebrew date words, with no difference; and in the running app, at

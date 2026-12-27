@@ -58,11 +58,10 @@ with no date:
 - A weekday without `יום`: `בחמישי` is also "in the fifth". `בשבת` is read.
 - Every week (`כל יום שלישי`), two days in one (`היום או מחר`, `מיום ראשון עד
   יום חמישי`) and a count from another day (`שבוע לפני 25/12`).
-- Words that only look like a date: `כל היום`, `סדר היום`, `ארוחת הערב`,
-  `יום שני של החג`, `לשבת עם דני`, `עוד שבוע`.
-- `היום` before a word that starts with `ה`, and `הלילה` after a noun without it:
-  `היום הפתוח` and `שוק הלילה`, but so also `היום הפגישה עם דני` and `להוציא זבל
-  הלילה`. `הפגישה עם דני היום` and `להוציא את הזבל הלילה` are read.
+- Words that only look like a date: `כל היום`, `סדר היום`, `היום הפתוח`, `ארוחת
+  הערב`, `שוק הלילה`, `יום שני של החג`, `לשבת עם דני`, `עוד שבוע`.
+- `ביום שלישי ב-12.10`, when 12 October is a Tuesday but months away: it can be
+  the date or the hour. `12:10` and `12/10` are clear.
 - The day something is about, or is moved to: `לברר לגבי יום שלישי`, `לדחות את
   הפגישה למחר`, `ל-25 בדצמבר`. A date all in numbers (`ל-5/1`) is read there too.
 
