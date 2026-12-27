@@ -60,7 +60,11 @@ with no date:
   יום חמישי`) and a count from another day (`שבוע לפני 25/12`).
 - Words that only look like a date: `כל היום`, `סדר היום`, `ארוחת הערב`,
   `יום שני של החג`, `לשבת עם דני`, `עוד שבוע`.
-- The day something is moved to: `לדחות את הפגישה למחר`.
+- `היום` before a word that starts with `ה`, and `הלילה` after a noun without it:
+  `היום הפתוח` and `שוק הלילה`, but so also `היום הפגישה עם דני` and `להוציא זבל
+  הלילה`. `הפגישה עם דני היום` and `להוציא את הזבל הלילה` are read.
+- The day something is about, or is moved to: `לברר לגבי יום שלישי`, `לדחות את
+  הפגישה למחר`, `ל-25 בדצמבר`. A date all in numbers (`ל-5/1`) is read there too.
 
 The box is a single line, so a pasted line break becomes a space and does not
 start a note. Use ` // ` for that: `renew passport // last time it took 3 weeks`.

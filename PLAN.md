@@ -149,18 +149,26 @@ way in both languages.
   and "every" stays in the title. "כל" on its own would make no sense there.
 - **"A week before 25/12" sets no date**, in Hebrew, also with a number: it used to
   give the 25th.
-- **"ביום שלישי ב-9.10" is a time**, unless 9 October is that Tuesday.
+- **"ביום שלישי ב-9.10" is a time**, also with "בבוקר" between them, unless 9
+  October is a Tuesday in the next three months. "בשבוע הבא ב-9.10" is a time
+  unless 9 October is in the next two weeks.
+- **"היום" before a word with ה, and "הלילה" after a noun without it, set no date.**
+  "היום הפתוח" looks just like "היום הפגישה", and "מצב הלילה" like "זבל הלילה".
+  "הלילה" is read where the word before it cannot own it: one with ה, one that
+  ends like כביסה or כלים, a verb. "הערב" is read after most nouns, since "סרט
+  הערב" is this evening's film, but not after a noun alone or after "את".
 - **Vowel points and invisible direction marks** are skipped when matching and
   kept in the title.
 - **What the app says.** The note under the box says that the keyword rules only
   sort tasks in English, and mentions dates only when none was read. With the
   voice language set to Hebrew, the hint and the example in the box are in Hebrew.
 
-Known misses, accepted: "עד סוף היום", a weekday without "יום" ("בחמישי"), and
-"הערב" or "הלילה" right after a noun that ends in ת, which may own it: "לסיים את
-המצגת הערב" looks just like "משמרת הלילה".
+Known misses, accepted: "עד סוף היום", a weekday without "יום" ("בחמישי"),
+"להוציא זבל הלילה", "היום הפגישה עם דני", and "הערב" after "את" and a name ("לבקר
+את רות הערב"). With other words between the day and the time ("ביום חמישי עם דני
+ב-9.10") the number is still a date.
 
-Verified: 343 unit tests, also with the clock in Auckland and Los Angeles, among
+Verified: 344 unit tests, also with the clock in Auckland and Los Angeles, among
 them each Hebrew phrase against its English twin on every weekday and over a
 month's end, a year's end and a leap day; the parser before and after on 122,262
 texts without Hebrew date words, with no difference; and in the running app, at
