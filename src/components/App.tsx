@@ -23,6 +23,7 @@ import {
 import { createTaskRepository } from '../lib/tasks.ts';
 import { browserBackLayers } from '../lib/back-layers.ts';
 import AiSettings from './AiSettings.tsx';
+import Coffee from './Coffee.tsx';
 import ConnectForm from './ConnectForm.tsx';
 import LocalBackup from './LocalBackup.tsx';
 import StorageChoice from './StorageChoice.tsx';
@@ -264,6 +265,7 @@ export default function App() {
         ) : (
           <LocalBackup onRestored={() => setRevision((r) => r + 1)} />
         )}
+        <Coffee />
       </div>
     </>
   );
