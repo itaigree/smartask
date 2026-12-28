@@ -519,6 +519,11 @@ button.chip.due.add { background: none; border-color: var(--border); }
   text-decoration: none;
 }
 
+.coffee-qr summary { list-style: none; cursor: pointer; }
+.coffee-qr summary::-webkit-details-marker { display: none; }
+/* Dark on white in both themes: that is what phones read. */
+.coffee-qr svg { display: block; width: 205px; margin: 10px auto; border-radius: 10px; background: #fff; }
+
 /* ---------------- connect form ---------------- */
 
 .connect-form { display: flex; flex-direction: column; margin-top: 18px; }

@@ -379,8 +379,10 @@ the Status log in `PLAN.md` for what that change involves.
 ## Buy me a coffee
 
 The *Buy me a coffee!* button under the board opens a payment to the owner in bit
-(an Israeli app). The link is `COFFEE_URL` in `src/components/Coffee.tsx`; while
-it is empty the button is not shown.
+(an Israeli app). bit opens its link only on a phone, so on a computer the
+button shows a QR code to scan. The link is `COFFEE_URL` in
+`src/components/Coffee.tsx` and the code is `COFFEE_QR` next to it: change them
+together. While the link is empty the button is not shown.
 
 ## Visit count
 
