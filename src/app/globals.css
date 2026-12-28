@@ -510,6 +510,15 @@ button.chip.due.add { background: none; border-color: var(--border); }
 
 .footer a { color: var(--muted); }
 
+.coffee {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  text-decoration: none;
+}
+
 /* ---------------- connect form ---------------- */
 
 .connect-form { display: flex; flex-direction: column; margin-top: 18px; }

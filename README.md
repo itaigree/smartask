@@ -376,6 +376,12 @@ If that trade is wrong for you, the app can be put back behind a server — the
 token then lives in an environment variable and never reaches the browser. See
 the Status log in `PLAN.md` for what that change involves.
 
+## Buy me a coffee
+
+The *Buy me a coffee!* button under the board opens the owner's PayPal page. The
+link is `COFFEE_URL` in `src/components/Coffee.tsx`; while it is empty the button
+is not shown.
+
 ## Visit count
 
 The published site counts visits with
