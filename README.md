@@ -394,6 +394,12 @@ tells them apart by path (`/smartask/`). Each visit sends the page address, the
 referrer, the browser and device and the load timings. No tasks, tokens or keys
 are sent.
 
+Browsers run by a program (`navigator.webdriver`), like the ones that check the
+app during development, aren't counted. To leave out your own phone or computer,
+open [this link](https://itaigree.github.io/Animalstoothbrush/?count=off) on it
+once. The mark it saves in the browser (`noVisitCount`) covers all the apps on
+`itaigree.github.io`; the same link with `count=on` removes it.
+
 It is a script from Cloudflare running on the page, so it is one more party you
 trust not to read what the page can read. To turn it off, set `TOKEN` to `''` in
 `src/components/VisitCount.tsx`. On a custom domain, add a Cloudflare site for
