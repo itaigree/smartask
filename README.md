@@ -378,9 +378,9 @@ the Status log in `PLAN.md` for what that change involves.
 
 ## Buy me a coffee
 
-The *Buy me a coffee!* button under the board opens the owner's PayPal page. The
-link is `COFFEE_URL` in `src/components/Coffee.tsx`; while it is empty the button
-is not shown.
+The *Buy me a coffee!* button under the board opens a payment to the owner in bit
+(an Israeli app). The link is `COFFEE_URL` in `src/components/Coffee.tsx`; while
+it is empty the button is not shown.
 
 ## Visit count
 
